@@ -124,6 +124,11 @@ function fetchRemoteWithCurl(string $url, int $timeoutSeconds, int $maxBytes): a
             return $chunkLen;
         },
         CURLOPT_USERAGENT       => 'NightcoreMakerPrototype/1.0',
+        CURLOPT_ENCODING        => '',
+        CURLOPT_HTTPHEADER      => [
+            'Accept: image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+            'Referer: https://wallhaven.cc/',
+        ],
         CURLOPT_SSL_VERIFYPEER  => true,
         CURLOPT_SSL_VERIFYHOST  => 2,
     ];
@@ -135,6 +140,7 @@ function fetchRemoteWithCurl(string $url, int $timeoutSeconds, int $maxBytes): a
     curl_setopt_array($ch, $curlOptions);
 
     $executed = curl_exec($ch);
+    $curlErrno = curl_errno($ch);
     $statusCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $contentType = (string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
 
@@ -143,7 +149,7 @@ function fetchRemoteWithCurl(string $url, int $timeoutSeconds, int $maxBytes): a
     }
     unset($ch);
 
-    if ($sizeExceeded) {
+    if ($sizeExceeded || $curlErrno === 63) {
         sendJsonError(413, 'El archivo de Wallhaven es demasiado pesado para procesarlo.');
     }
 

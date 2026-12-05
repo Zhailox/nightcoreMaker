@@ -370,7 +370,43 @@
     }
   }
 
-  /* Selecciona un wallpaper de Wallhaven intentando carga limpia para exportar en canvas */
+  /* Descarga una imagen de Wallhaven mediante api/proxy.php y devuelve img limpio o error */
+  async function fetchImageViaProxy(targetUrl, state) {
+    const proxiedUrl = 'api/proxy.php?action=image&url=' + encodeURIComponent(targetUrl);
+    const res = await fetch(proxiedUrl);
+    if (!res.ok) {
+      let errText = '';
+      try {
+        const errJson = await res.json();
+        if (errJson && errJson.error) {
+          errText = errJson.error;
+        }
+      } catch (parseErr) {
+        errText = '';
+      }
+      const message = res.status === 413
+        ? (errText || 'El fondo elegido pesa demasiado para el proxy.') + ' Elige otro fondo o sube una imagen desde tu PC.'
+        : (errText ? errText + ' Prueba eligiendo otro fondo o sube una imagen de tu PC.' : 'No pudimos bajar esa imagen ahora mismo.');
+      return { img: null, error: message };
+    }
+
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (contentType.indexOf('image/') !== 0) {
+      return { img: null, error: 'El servidor no devolvió una imagen válida.' };
+    }
+
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    window.NC.resources.registerTempObjectUrl(objectUrl, 0);
+    state.localImageUrl = objectUrl;
+    const proxiedImg = await loadHtmlImage(objectUrl, false);
+    if (!isImageCanvasClean(proxiedImg)) {
+      return { img: null, error: 'No pudimos preparar esa imagen para el lienzo.' };
+    }
+    return { img: proxiedImg, error: null };
+  }
+
+  /* Selecciona un wallpaper de Wallhaven usando api/proxy.php en HTTP/HTTPS */
   async function selectWallhavenImage(item) {
     const ui = window.NC.ui;
     const state = window.NC.state;
@@ -388,61 +424,46 @@
       state.localImageUrl = null;
     }
 
-    try {
-      const directImg = await loadHtmlImage(imageUrl, true);
-      if (isImageCanvasClean(directImg)) {
-        applySelectedBackground(directImg, 'Wallhaven ' + (item.id || ''), false);
-        ui.setStatus('¡Fondo "' + (item.id || '') + '" puesto y listo para tu video! :D', false);
+    const canUseProxy = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+    if (canUseProxy) {
+      let lastError = null;
+      const candidates = [imageUrl];
+      const thumbFallback = item && item.thumbs && (item.thumbs.original || item.thumbs.large);
+      if (thumbFallback && thumbFallback !== imageUrl) {
+        candidates.push(thumbFallback);
+      }
+
+      for (let i = 0; i < candidates.length; i += 1) {
+        try {
+          const result = await fetchImageViaProxy(candidates[i], state);
+          if (result.img) {
+            applySelectedBackground(result.img, 'Wallhaven ' + (item.id || ''), false);
+            ui.setStatus('¡Fondo "' + (item.id || '') + '" puesto y listo para tu video! :D', false);
+            return;
+          }
+          if (result.error) {
+            lastError = result.error;
+          }
+        } catch (err) {
+          lastError = 'No pudimos conectar con el proxy local para traer ese fondo.';
+        }
+      }
+
+      if (lastError) {
+        ui.setStatus(lastError + ' x_x', true);
         return;
       }
-    } catch (err) {
-      console.warn('Carga directa falló, intentando vía servidor local:', err);
-    }
-
-    const canUseProxy = window.location.protocol === 'http:' || window.location.protocol === 'https:';
-    let proxyErrorMessage = null;
-    if (canUseProxy) {
+    } else {
       try {
-        const proxiedUrl = 'api/proxy.php?action=image&url=' + encodeURIComponent(imageUrl);
-        const res = await fetch(proxiedUrl);
-        if (!res.ok) {
-          let errText = '';
-          try {
-            const errJson = await res.json();
-            if (errJson && errJson.error) {
-              errText = errJson.error;
-            }
-          } catch (parseErr) {
-            errText = '';
-          }
-          if (res.status === 413) {
-            proxyErrorMessage = (errText || 'El fondo elegido pesa demasiado para el proxy.') + ' Elige otro fondo o sube una imagen desde tu PC.';
-          } else if (errText) {
-            proxyErrorMessage = errText + ' Prueba eligiendo otro fondo o sube una imagen de tu PC.';
-          }
-        } else {
-          const contentType = (res.headers.get('content-type') || '').toLowerCase();
-          if (contentType.indexOf('image/') === 0) {
-            const blob = await res.blob();
-            const objectUrl = URL.createObjectURL(blob);
-            window.NC.resources.registerTempObjectUrl(objectUrl, 0);
-            state.localImageUrl = objectUrl;
-            const proxiedImg = await loadHtmlImage(objectUrl, false);
-            if (isImageCanvasClean(proxiedImg)) {
-              applySelectedBackground(proxiedImg, 'Wallhaven ' + (item.id || ''), false);
-              ui.setStatus('¡Fondo "' + (item.id || '') + '" puesto y listo para tu video! :D', false);
-              return;
-            }
-          }
+        const directImg = await loadHtmlImage(imageUrl, true);
+        if (isImageCanvasClean(directImg)) {
+          applySelectedBackground(directImg, 'Wallhaven ' + (item.id || ''), false);
+          ui.setStatus('¡Fondo "' + (item.id || '') + '" puesto y listo para tu video! :D', false);
+          return;
         }
       } catch (err) {
-        console.warn('Carga vía proxy en api/proxy.php falló:', err);
+        console.warn('Carga directa falló sin servidor local:', err);
       }
-    }
-
-    if (proxyErrorMessage) {
-      ui.setStatus(proxyErrorMessage + ' x_x', true);
-      return;
     }
 
     try {
