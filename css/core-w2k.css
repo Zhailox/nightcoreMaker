@@ -106,13 +106,15 @@ button:disabled {
   margin-left: auto;
 }
 
-/* Área de escritorio donde flotan las ventanas */
+/* Área de escritorio donde flotan las ventanas, creciendo para empujar el footer al fondo */
 .w2k-desktop-area {
   position: relative;
-  z-index: 1;
+  z-index: 10;
+  flex: 1 0 auto;
+  min-width: 0;
   width: 100%;
-  min-height: 760px;
-  padding: 16px;
+  min-height: 620px;
+  padding: 16px 16px 140px 16px;
 }
 
 /* Ventana flotante Windows 2000 movida por GPU sin provocar reflows al arrastrar */
@@ -120,6 +122,9 @@ button:disabled {
   position: absolute;
   top: 0;
   left: 0;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   width: var(--win-w, min(740px, calc(100vw - 36px)));
   transform: translate3d(var(--win-x, 18px), var(--win-y, 16px), 0);
   contain: layout style;
@@ -195,6 +200,9 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 /* Encabezado interno oculto visualmente pero accesible */
@@ -215,6 +223,9 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 /* Leyenda de cada fieldset */
@@ -230,6 +241,9 @@ button:disabled {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 /* Base biselada hundida para texto, selectores y archivos estilo Windows 2000 */
@@ -427,12 +441,15 @@ details[open] > div {
 }
 
 /* Tamaño visual adaptable del lienzo al expandir ventana sin recrear resolución interna */
-canvas {
+canvas,
+#videoCanvas {
   width: 100%;
-  max-width: 880px;
+  min-width: 0;
+  max-width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
   display: block;
+  box-sizing: border-box;
   border-top: 2px solid var(--c-purple-abyss);
   border-left: 2px solid var(--c-purple-abyss);
   border-right: 2px solid var(--c-lilac-light);
@@ -502,10 +519,34 @@ dialog.w2k-modal::backdrop {
   accent-color: var(--c-mint-bright);
 }
 
+/* Pie de página clásico sobrio pegado al fondo y por debajo de la chibi */
+.portal-footer {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  width: 100%;
+  margin: auto 0 0 0;
+  padding: 10px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--c-lilac-pastel);
+  background: var(--c-purple-dark);
+  border-top: 2px solid var(--c-lilac-shadow);
+  box-sizing: border-box;
+}
+
 /* Modo apilado en pantallas menores a 900px manteniendo controles del dispatcher */
 @media (max-width: 900px) {
+  .w2k-reset-layout-btn,
+  #btnResetWindows {
+    display: none;
+  }
   .w2k-desktop-area {
     min-height: auto;
+    padding: 10px 10px 140px 10px;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -514,8 +555,62 @@ dialog.w2k-modal::backdrop {
     position: static !important;
     transform: none !important;
     width: 100% !important;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .w2k-window-body,
+  .w2k-window-body fieldset,
+  .w2k-window-body details {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .w2k-window-body fieldset > div,
+  .w2k-window-body details[open] > div {
+    width: 100%;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .w2k-window-body label,
+  .w2k-window-body span,
+  .w2k-window-body strong,
+  .w2k-window-body p {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .w2k-window-body button,
+  .w2k-window-body .w2k-btn {
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+    box-sizing: border-box;
+  }
+  .w2k-window-body select,
+  .w2k-window-body input[type="text"],
+  .w2k-window-body input[type="range"] {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .w2k-window-body input[type="range"] {
+    width: 100%;
+  }
+  .w2k-window-body select,
+  .w2k-window-body input[type="text"] {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+  .w2k-window-body select {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .w2k-resize-grip {
     display: none;
+  }
+  .portal-footer {
+    margin: 0;
+    padding: 10px 12px;
   }
 }

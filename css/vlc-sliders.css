@@ -2,7 +2,9 @@
 input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
-  width: 210px;
+  width: min(210px, 100%);
+  max-width: 100%;
+  min-width: 0;
   height: 22px;
   margin: 2px 0;
   background: transparent;

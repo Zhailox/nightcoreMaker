@@ -18,11 +18,19 @@
   --w2k-font-pixel: "Lucida Console", "Courier New", monospace;
 }
 
-/* Fondo base ligero sin apilamientos costosos en body */
+/* Contención horizontal base en html y body */
+html,
+body {
+  overflow-x: clip;
+}
+
+/* Fondo base en columna para mantener el footer al final sin superposiciones */
 body {
   margin: 0;
-  padding: 0 0 150px 0;
+  padding: 0;
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
   font-family: var(--w2k-font-ui);
   font-size: 13px;
   color: var(--c-purple-abyss);
@@ -377,9 +385,6 @@ body {
 
 /* Adaptación en pantallas angostas para que el globo no tape botones */
 @media (max-width: 720px) {
-  body {
-    padding-bottom: 22px;
-  }
   .chibi-companion {
     position: static;
     margin: 12px;

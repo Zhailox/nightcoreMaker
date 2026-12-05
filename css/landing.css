@@ -135,12 +135,12 @@ body {
   border-color: #ffffff;
 }
 
-/* Hero protagonista pegado al header, más alto y sin bordes decorativos */
+/* Hero protagonista pegado al header, más alto para lucir el rostro de la ilustración */
 .portal-hero {
   position: relative;
   width: 100%;
-  min-height: clamp(460px, 68vh, 660px);
-  padding: 48px 32px;
+  min-height: clamp(560px, 82vh, 820px);
+  padding: 56px 32px;
   display: flex;
   align-items: center;
   background-color: var(--c-purple-dark);
@@ -148,7 +148,7 @@ body {
     linear-gradient(90deg, rgba(20, 9, 36, 0.86) 0%, rgba(36, 17, 61, 0.54) 44%, rgba(20, 9, 36, 0.10) 100%),
     url("../assets/bg/hero.webp"),
     url("../assets/bg/hero.jpg");
-  background-position: center center;
+  background-position: center 22%;
   background-size: cover;
   background-repeat: no-repeat;
 }
@@ -278,19 +278,22 @@ body {
 /* Posición e inclinación sutil del bloque 01 */
 .portal-card-1 {
   grid-column: 1 / 7;
+  grid-row: 1;
   transform: rotate(-1deg);
 }
 
 /* Posición e inclinación sutil del bloque 02 */
 .portal-card-2 {
   grid-column: 6 / 13;
-  margin-top: 36px;
+  grid-row: 2;
+  margin-top: 24px;
   transform: rotate(1deg);
 }
 
 /* Posición e inclinación sutil del bloque 03 */
 .portal-card-3 {
   grid-column: 2 / 8;
+  grid-row: 3;
   margin-top: 10px;
   transform: rotate(0.75deg);
 }
@@ -298,8 +301,66 @@ body {
 /* Posición e inclinación sutil del bloque 04 */
 .portal-card-4 {
   grid-column: 7 / 13;
-  margin-top: 42px;
+  grid-row: 4;
+  margin-top: 24px;
   transform: rotate(-0.85deg);
+}
+
+/* Contenedor retro limpio para cada GIF local en los huecos del grid roto */
+.portal-tenor-slot {
+  width: 100%;
+  max-width: 248px;
+  padding: 6px;
+  justify-self: center;
+  align-self: center;
+  background: var(--c-purple-dark);
+  border: 2px solid var(--c-lilac-shadow);
+  box-shadow: 0 10px 22px rgba(10, 4, 20, 0.6), 5px 5px 0 rgba(46, 242, 184, 0.28);
+  overflow: hidden;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+/* Realce suave al pasar el cursor por un sticker GIF */
+.portal-tenor-slot:hover {
+  border-color: var(--c-mint-bright);
+}
+
+/* Imagen GIF contenida al ancho del marco retro sin desbordes */
+.portal-tenor-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--c-purple-abyss);
+}
+
+/* Ubicación libre del sticker 1 junto al bloque 01 */
+.portal-tenor-1 {
+  grid-column: 8 / 13;
+  grid-row: 1;
+  transform: rotate(1.4deg);
+}
+
+/* Ubicación libre del sticker 2 a la izquierda del bloque 02 */
+.portal-tenor-2 {
+  grid-column: 1 / 6;
+  grid-row: 2;
+  max-width: 224px;
+  transform: rotate(-1.5deg);
+}
+
+/* Ubicación libre del sticker 3 a la derecha del bloque 03 */
+.portal-tenor-3 {
+  grid-column: 8 / 13;
+  grid-row: 3;
+  transform: rotate(1.1deg);
+}
+
+/* Ubicación libre del sticker 4 a la izquierda del bloque 04 */
+.portal-tenor-4 {
+  grid-column: 1 / 7;
+  grid-row: 4;
+  max-width: 204px;
+  transform: rotate(-1.2deg);
 }
 
 /* Realce suave al pasar el cursor por cada tarjeta flotante */
@@ -407,6 +468,96 @@ body {
   flex: 0 0 auto;
 }
 
+/* Sección independiente inferior de dos columnas a ancho completo para Devlog y canales clásicos */
+.portal-community {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 36px 32px 48px 32px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+  align-items: stretch;
+  background: linear-gradient(180deg, rgba(36, 17, 61, 0.72) 0%, rgba(20, 9, 36, 0.92) 100%);
+  border-top: 2px solid var(--c-violet-electric);
+}
+
+/* Bajada introductoria dentro de Devlog y Salón de la Fama */
+.portal-lead {
+  color: var(--c-purple-panel);
+  font-size: 13px;
+}
+
+/* Lista ordenada visualmente para próximas mejoras del Devlog */
+.portal-devlog-list {
+  list-style: none;
+  margin: 4px 0 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Fila individual del Devlog con etiqueta pixelada y texto legible */
+.portal-devlog-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  line-height: 1.45;
+  background: var(--c-input-bg);
+  border: 1px solid var(--c-lilac-mid);
+}
+
+/* Etiqueta de categoría en el Devlog */
+.portal-dev-tag {
+  flex: 0 0 auto;
+  min-width: 66px;
+  padding: 2px 6px;
+  text-align: center;
+  font-family: var(--landing-font-pixel);
+  font-size: 10px;
+  font-weight: bold;
+  color: var(--c-purple-abyss);
+  background: var(--c-mint-soft);
+  border: 1px solid var(--c-purple-abyss);
+}
+
+/* Lista de canales clásicos de Nightcore en YouTube */
+.portal-channel-list {
+  list-style: none;
+  margin: 4px 0 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Tarjeta interna de cada canal clásico */
+.portal-channel-list li {
+  padding: 8px 10px;
+  background: var(--c-input-bg);
+  border: 1px solid var(--c-lilac-mid);
+  border-left: 4px solid var(--c-violet-electric);
+}
+
+/* Enlace destacado con el nombre del canal clásico */
+.portal-channel-name {
+  display: inline-block;
+  margin-bottom: 3px;
+  font-family: var(--landing-font-pixel);
+  font-size: 13px;
+  font-weight: bold;
+  color: var(--c-violet-electric);
+  text-decoration: none;
+}
+
+/* Realce de enlace de canal al pasar el cursor */
+.portal-channel-name:hover {
+  color: var(--c-purple-abyss);
+  text-decoration: underline;
+}
+
 /* Pie de página clásico sobrio a ancho completo */
 .portal-footer {
   padding: 10px 16px;
@@ -479,15 +630,29 @@ body {
   .portal-card-1,
   .portal-card-2,
   .portal-card-3,
-  .portal-card-4 {
+  .portal-card-4,
+  .portal-tenor-1,
+  .portal-tenor-2,
+  .portal-tenor-3,
+  .portal-tenor-4 {
     grid-column: 1 / -1;
+    grid-row: auto;
     margin-top: 0;
     transform: none;
     min-height: auto;
   }
+  .portal-tenor-slot {
+    max-width: 240px;
+  }
+  .portal-community {
+    grid-template-columns: 1fr;
+    padding: 24px 14px 36px 14px;
+    gap: 20px;
+  }
   .portal-hero {
-    min-height: 360px;
-    padding: 32px 18px;
+    min-height: 460px;
+    padding: 36px 18px;
+    background-position: center 20%;
   }
   .portal-hero-quote {
     font-size: 20px;

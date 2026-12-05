@@ -1038,6 +1038,19 @@
     applyWindowGeometry('video');
     syncDispatcherUi();
 
+    /* Sincroniza la altura del escritorio cuando cambia el alto interno de una ventana */
+    if (typeof window.ResizeObserver === 'function') {
+      const winObserver = new window.ResizeObserver(function () {
+        scheduleWorkspaceSync();
+      });
+      ['audio', 'video'].forEach(function (winId) {
+        const winEl = getWindowElement(winId);
+        if (winEl) {
+          winObserver.observe(winEl);
+        }
+      });
+    }
+
     const rateController = createDualSliderController({
       inputEl: document.getElementById('rateSlider'),
       modeBtnEl: document.getElementById('rateModeBtn'),
