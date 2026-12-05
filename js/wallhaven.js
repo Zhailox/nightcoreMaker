@@ -59,7 +59,7 @@
     }
   }
 
-  /* Pide una página de Wallhaven usando proxy.php en HTTP o fetch directo como respaldo */
+  /* Pide una página de Wallhaven usando api/proxy.php en HTTP o fetch directo como respaldo */
   async function fetchApiPage(apiPage, signal) {
     const state = window.NC.state;
     if (state.whApiCache.has(apiPage)) {
@@ -84,7 +84,7 @@
     if (canUseProxy) {
       let proxyHandledError = null;
       try {
-        const proxyUrl = 'proxy.php?action=search&' + params.toString();
+        const proxyUrl = 'api/proxy.php?action=search&' + params.toString();
         const res = await fetch(proxyUrl, { signal: signal });
         const rawText = await res.text();
 
@@ -400,18 +400,49 @@
     }
 
     const canUseProxy = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+    let proxyErrorMessage = null;
     if (canUseProxy) {
       try {
-        const proxiedUrl = 'proxy.php?action=image&url=' + encodeURIComponent(imageUrl);
-        const proxiedImg = await loadHtmlImage(proxiedUrl, true);
-        if (isImageCanvasClean(proxiedImg)) {
-          applySelectedBackground(proxiedImg, 'Wallhaven ' + (item.id || ''), false);
-          ui.setStatus('¡Fondo "' + (item.id || '') + '" puesto y listo para tu video! :D', false);
-          return;
+        const proxiedUrl = 'api/proxy.php?action=image&url=' + encodeURIComponent(imageUrl);
+        const res = await fetch(proxiedUrl);
+        if (!res.ok) {
+          let errText = '';
+          try {
+            const errJson = await res.json();
+            if (errJson && errJson.error) {
+              errText = errJson.error;
+            }
+          } catch (parseErr) {
+            errText = '';
+          }
+          if (res.status === 413) {
+            proxyErrorMessage = (errText || 'El fondo elegido pesa demasiado para el proxy.') + ' Elige otro fondo o sube una imagen desde tu PC.';
+          } else if (errText) {
+            proxyErrorMessage = errText + ' Prueba eligiendo otro fondo o sube una imagen de tu PC.';
+          }
+        } else {
+          const contentType = (res.headers.get('content-type') || '').toLowerCase();
+          if (contentType.indexOf('image/') === 0) {
+            const blob = await res.blob();
+            const objectUrl = URL.createObjectURL(blob);
+            window.NC.resources.registerTempObjectUrl(objectUrl, 0);
+            state.localImageUrl = objectUrl;
+            const proxiedImg = await loadHtmlImage(objectUrl, false);
+            if (isImageCanvasClean(proxiedImg)) {
+              applySelectedBackground(proxiedImg, 'Wallhaven ' + (item.id || ''), false);
+              ui.setStatus('¡Fondo "' + (item.id || '') + '" puesto y listo para tu video! :D', false);
+              return;
+            }
+          }
         }
       } catch (err) {
-        console.warn('Carga vía servidor local falló:', err);
+        console.warn('Carga vía proxy en api/proxy.php falló:', err);
       }
+    }
+
+    if (proxyErrorMessage) {
+      ui.setStatus(proxyErrorMessage + ' x_x', true);
+      return;
     }
 
     try {

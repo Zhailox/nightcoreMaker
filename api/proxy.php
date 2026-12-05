@@ -8,7 +8,7 @@ ini_set('memory_limit', '64M');
 set_time_limit(25);
 
 const MAX_SEARCH_BYTES = 2097152;
-const MAX_IMAGE_BYTES = 12582912;
+const MAX_IMAGE_BYTES = 4194304;
 
 /* Envía una respuesta JSON con el código HTTP indicado y termina la ejecución */
 function sendJsonError(int $statusCode, string $message): void
@@ -23,6 +23,7 @@ function sendJsonError(int $statusCode, string $message): void
     exit;
 }
 
+/* Limita peticiones por minuto y concurrencia con respaldo usleep en serverless */
 function enforceAtomicThrottle(int $bucketId, int $maxRequestsPerMinute, int $maxConcurrent): void
 {
     if (
@@ -84,16 +85,7 @@ function enforceAtomicThrottle(int $bucketId, int $maxRequestsPerMinute, int $ma
         }
     }
 
-    $remoteAddr = $_SERVER['REMOTE_ADDR'] ?? '';
-    if (
-        PHP_OS_FAMILY === 'Windows'
-        && ($remoteAddr === '127.0.0.1' || $remoteAddr === '::1')
-    ) {
-        usleep(100000);
-        return;
-    }
-
-    sendJsonError(503, 'El limitador de recursos del servidor no está disponible.');
+    usleep(100000);
 }
 
 /* Ejecuta una petición GET con cURL hacia Wallhaven validando extensión y timeout */
@@ -290,13 +282,14 @@ function handleImage(): void
     header('Cache-Control: public, max-age=3600');
     echo $result['body'];
     exit;
-    }
+}
+
 /* Enruta la petición entrante según el parámetro action */
 $action = isset($_GET['action']) && is_string($_GET['action']) ? $_GET['action'] : '';
-    if ($action === 'search') {
-        handleSearch();
-    } elseif ($action === 'image') {
-        handleImage();
-    } else {
+if ($action === 'search') {
+    handleSearch();
+} elseif ($action === 'image') {
+    handleImage();
+} else {
     sendJsonError(400, 'Pedido no reconocido. Prueba recargando la página.');
 }
