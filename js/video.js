@@ -406,70 +406,121 @@
   }
 
   /* Devuelve la lista ordenada de formatos y códecs soportados por MediaRecorder */
-  function getSupportedVideoFormats() {
-    if (typeof window.MediaRecorder === 'undefined' || typeof window.MediaRecorder.isTypeSupported !== 'function') {
-      return [];
-    }
+function getSupportedVideoFormats() {
+  if (typeof window.MediaRecorder === 'undefined' || typeof window.MediaRecorder.isTypeSupported !== 'function') {
+    return [];
+  }
 
-    const candidates = [
-      { mime: 'video/webm;codecs=av01.0.05M.08,opus', label: 'Video .WEBM/AV1 (Maxima calidad/compresion - Requiere equipo moderno)' },
-      { mime: 'video/webm;codecs=vp9,opus', label: 'Video .WEBM/VP9 (Alta calidad - recomendado)' },
-      { mime: 'video/webm;codecs=vp8,opus', label: 'Video .WEBM/VP8 (codec Ligero para Equipos modestos)' },
-      { mime: 'video/webm', label: 'Video .WEBM (Estándar)' },
-      { mime: 'video/mp4;codecs=avc1,mp4a', label: 'Video .MP4/AVC (Compatibilidad universal)' },
-      { mime: 'video/mp4', label: 'Video .MP4 (Estándar)' }
-    ];
+  const candidates = [
+    { mime: 'video/webm;codecs=av01.0.05M.08,opus', label: 'Video .WEBM/AV1 (Maxima calidad/compresion - Requiere equipo moderno)' },
+    { mime: 'video/webm;codecs=vp9,opus', label: 'Video .WEBM/VP9 (Alta calidad para equipos modernos)' },
+    { mime: 'video/webm;codecs=vp09.00.10.08,opus', label: 'Video .WEBM/VP9 (Alta calidad para equipos modernos)' },
+    { mime: 'video/webm;codecs=vp8,opus', label: 'Video .WEBM/VP8 (codec Ligero para Equipos modestos)' },
+    { mime: 'video/webm', label: 'Video .WEBM (Estándar)' },
+    { mime: 'video/mp4;codecs=avc1,mp4a', label: 'Video .MP4/AVC (Compatibilidad universal)' },
+    { mime: 'video/mp4', label: 'Video .MP4 (Estándar)' }
+  ];
 
-    const supported = [];
-    for (let i = 0; i < candidates.length; i += 1) {
-      try {
-        if (window.MediaRecorder.isTypeSupported(candidates[i].mime)) {
+  const supported = [];
+  for (let i = 0; i < candidates.length; i += 1) {
+    try {
+      if (window.MediaRecorder.isTypeSupported(candidates[i].mime)) {
+        const alreadyHasVP9 = candidates[i].mime.includes('vp') && supported.some(s => s.label === candidates[i].label);
+        if (!alreadyHasVP9) {
           supported.push(candidates[i]);
         }
-      } catch (err) {
-        console.warn('Error consultando isTypeSupported:', err);
       }
-    }
-    return supported;
-  }
-
-  /* Inicializa el selector de formatos nativos y la nota explicativa de compatibilidad */
-  function initSupportedVideoFormats() {
-    const selectEl = document.getElementById('videoFormatSelect');
-    const hintEl = document.getElementById('videoFormatHint');
-    const supported = getSupportedVideoFormats();
-
-    if (selectEl) {
-      selectEl.innerHTML = '';
-      const autoOpt = document.createElement('option');
-      autoOpt.value = 'auto';
-      autoOpt.textContent = supported.length > 0
-        ? 'Automático (' + supported[0].label + ')'
-        : 'Este navegador no puede grabar video todavía';
-      selectEl.appendChild(autoOpt);
-
-      for (let i = 0; i < supported.length; i += 1) {
-        const opt = document.createElement('option');
-        opt.value = supported[i].mime;
-        opt.textContent = supported[i].label;
-        selectEl.appendChild(opt);
-      }
-      selectEl.value = 'auto';
-    }
-
-    if (hintEl) {
-      if (supported.length === 0) {
-        hintEl.textContent = 'Uy bro, este navegador no permite grabar videos directamente x_x Prueba abriendo la página en Chrome o Edge recientes.';
-      } else {
-        const hasMp4 = supported.some(function (item) {
-          return item.mime.indexOf('mp4') !== -1;
-        });
-        hintEl.textContent = hasMp4
-          ? 'Tip: Guardamos directo en .WEBM por defecto (o .MP4 si lo eliges arriba) sin conversiones pesadas, así tu PC va ligerito y no se congela :D'
-          : 'Tip: Tu video se guarda directo en .WEBM para que tu PC vaya fresquito y sin trabarse con conversiones pesadas :D Lo puedes ver en VLC, en el navegador o subirlo directo a YouTube.';
-      }
+    } catch (err) {
+      console.warn('Error consultando isTypeSupported:', err);
     }
   }
+  return supported;
+}
+
+/* Obtener compatibilidad con decodificación por Hardware */
+async function getSupportedVideoDecoding() {
+  if (!('mediaCapabilities' in navigator) || typeof navigator.mediaCapabilities.decodingInfo !== 'function') {
+    return 'vp8';
+  }
+
+  const supportAV1 = {
+    type: 'file',
+    video: { contentType: 'video/mp4; codecs="av01.0.08M.08"', width: 1920, height: 1080, bitrate: 5500000, framerate: 60 }
+  };
+  const supportVP9 = {
+    type: 'file',
+    video: { contentType: 'video/mp4; codecs="vp09.00.10.08"', width: 1920, height: 1080, bitrate: 5500000, framerate: 60 }
+  };
+
+  try {
+    const [sav, svp] = await Promise.all([
+      navigator.mediaCapabilities.decodingInfo(supportAV1),
+      navigator.mediaCapabilities.decodingInfo(supportVP9)
+    ]);
+
+    const hasHardwareAV1 = sav.supported && sav.powerEfficient;
+    const hasHardwareVP9 = svp.supported && svp.powerEfficient;
+
+    if (hasHardwareAV1) {
+      return 'av01';
+    } else if (hasHardwareVP9) {
+      return 'vp'; // Coincide tanto con vp9 como con vp09
+    } else {
+      return 'vp8';
+    }
+  } catch (err) {
+    console.warn('Error verificando decodificación por hardware:', err);
+    return 'vp8';
+  }
+}
+
+/* Inicializa el selector de formatos nativos y la nota explicativa de compatibilidad */
+async function initSupportedVideoFormats() {
+  const selectEl = document.getElementById('videoFormatSelect');
+  const hintEl = document.getElementById('videoFormatHint');
+  const supported = getSupportedVideoFormats();
+  const preferredCodec = await getSupportedVideoDecoding();
+
+  if (selectEl) {
+    selectEl.innerHTML = '';
+    const autoOpt = document.createElement('option');
+    autoOpt.value = 'auto';
+
+    if (supported.length > 0) {
+      // Busca el códec ideal por hardware; si no está disponible para grabar, toma el primero [0]
+      const bf = supported.find(item => item.mime.includes(preferredCodec)) || supported[0];
+      autoOpt.textContent = 'Automático (' + bf.label + ')';
+      // Guardamos el mime real elegido en un atributo data por si lo necesitas al grabar
+      autoOpt.dataset.resolvedMime = bf.mime;
+    } else {
+      autoOpt.textContent = 'Este navegador no puede grabar video todavía';
+    }
+
+    selectEl.appendChild(autoOpt);
+
+    for (let i = 0; i < supported.length; i += 1) {
+      const opt = document.createElement('option');
+      opt.value = supported[i].mime;
+      opt.textContent = supported[i].label;
+      selectEl.appendChild(opt);
+    }
+    selectEl.value = 'auto';
+  }
+
+  if (hintEl) {
+    if (supported.length === 0) {
+      hintEl.textContent = 'Uy bro, este navegador no permite grabar videos directamente x_x Prueba abriendo la página en Chrome o Edge recientes.';
+    } else {
+      const hasMp4 = supported.some(function (item) {
+        return item.mime.indexOf('mp4') !== -1;
+      });
+      hintEl.textContent = hasMp4
+        ? 'Tip: Guardamos directo en .WEBM por defecto (o .MP4 si lo eliges arriba) sin conversiones pesadas, así tu PC va ligerito y no se congela :D'
+        : 'Tip: Tu video se guarda directo en .WEBM para que tu PC vaya fresquito y sin trabarse con conversiones pesadas :D Lo puedes ver en VLC, en el navegador o subirlo directo a YouTube.';
+    }
+  }
+}
+
 
   /* Guarda el formato preferido elegido entre los códecs nativos soportados */
   function setPreferredMime(mimeValue) {
@@ -993,7 +1044,7 @@
 
     drawFrame(null);
     try {
-      const testCtx = canvas.getContext('2d');
+      const testCtx = canvas.getContext('2d', { willReadFrequently: true });
       testCtx.getImageData(0, 0, 1, 1);
     } catch (err) {
       state.canvasTainted = true;
