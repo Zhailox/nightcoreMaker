@@ -5,7 +5,46 @@
   const API_PER_PAGE = 24;
   const UI_PER_PAGE = 5;
   const MAX_CACHED_API_PAGES = 12;
+  const PROXY_MAX_IMAGE_BYTES = 4 * 1024 * 1024;
   let activeSearchAbort = null;
+
+  /* Formatea el tamaño de archivo en KB o MB para mostrarlo en la galería */
+  function formatFileSize(bytes) {
+    const num = Number(bytes);
+    if (!Number.isFinite(num) || num <= 0) {
+      return '';
+    }
+    if (num >= 1024 * 1024) {
+      return (num / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+    return Math.max(1, Math.round(num / 1024)) + ' KB';
+  }
+
+  /* Ordena las URLs candidatas para el proxy priorizando versiones ligeras si supera 4 MB */
+  function buildProxyCandidates(item) {
+    const fileSize = Number(item && item.file_size) || 0;
+    const isHeavy = fileSize > PROXY_MAX_IMAGE_BYTES;
+    const thumbs = (item && item.thumbs) || {};
+    const rawList = isHeavy
+      ? [thumbs.original, thumbs.large, thumbs.small]
+      : [item && item.path, thumbs.original, thumbs.large, thumbs.small];
+
+    const candidates = [];
+    for (let i = 0; i < rawList.length; i += 1) {
+      const url = rawList[i];
+      if (typeof url === 'string' && url && candidates.indexOf(url) === -1) {
+        candidates.push(url);
+      }
+    }
+    if (candidates.length === 0 && item && item.path) {
+      candidates.push(item.path);
+    }
+
+    return {
+      candidates: candidates,
+      isHeavy: isHeavy
+    };
+  }
 
   /* Construye la máscara de categorías de Wallhaven garantizando al menos una activa */
   function buildCategoryMask() {
@@ -183,7 +222,16 @@
 
       const metaLine = document.createElement('span');
       const resText = item.resolution ? item.resolution : 'tamaño desconocido';
-      metaLine.textContent = ' [' + (item.id || 'sin-id') + ' - ' + resText + '] ';
+      const fileSize = Number(item && item.file_size) || 0;
+      const sizeText = formatFileSize(fileSize);
+      const metaParts = [item.id || 'sin-id', resText];
+      if (sizeText) {
+        metaParts.push(sizeText);
+      }
+      if (fileSize > PROXY_MAX_IMAGE_BYTES) {
+        metaParts.push('pesado: usará versión ligera');
+      }
+      metaLine.textContent = ' [' + metaParts.join(' - ') + '] ';
 
       const useBtn = document.createElement('button');
       useBtn.type = 'button';
@@ -410,7 +458,7 @@
   async function selectWallhavenImage(item) {
     const ui = window.NC.ui;
     const state = window.NC.state;
-    const imageUrl = item && item.path;
+    const imageUrl = (item && item.path) || (item && item.thumbs && (item.thumbs.original || item.thumbs.large || item.thumbs.small));
 
     if (!imageUrl) {
       ui.setStatus('Ese fondo venía sin imagen disponible x_x Prueba eligiendo otro de la galería.', true);
@@ -427,18 +475,22 @@
     const canUseProxy = window.location.protocol === 'http:' || window.location.protocol === 'https:';
     if (canUseProxy) {
       let lastError = null;
-      const candidates = [imageUrl];
-      const thumbFallback = item && item.thumbs && (item.thumbs.original || item.thumbs.large);
-      if (thumbFallback && thumbFallback !== imageUrl) {
-        candidates.push(thumbFallback);
-      }
+      const plan = buildProxyCandidates(item);
 
-      for (let i = 0; i < candidates.length; i += 1) {
+      for (let i = 0; i < plan.candidates.length; i += 1) {
+        const candidateUrl = plan.candidates[i];
         try {
-          const result = await fetchImageViaProxy(candidates[i], state);
+          const result = await fetchImageViaProxy(candidateUrl, state);
           if (result.img) {
+            const usedLighter = Boolean(item && item.path && candidateUrl !== item.path);
             applySelectedBackground(result.img, 'Wallhaven ' + (item.id || ''), false);
-            ui.setStatus('¡Fondo "' + (item.id || '') + '" puesto y listo para tu video! :D', false);
+            if (usedLighter && plan.isHeavy) {
+              ui.setStatus('¡Fondo "' + (item.id || '') + '" puesto en versión ligera (el original pasaba de 4 MB) :D', false);
+            } else if (usedLighter) {
+              ui.setStatus('¡Fondo "' + (item.id || '') + '" puesto en versión ligera para que no falle en el video! :D', false);
+            } else {
+              ui.setStatus('¡Fondo "' + (item.id || '') + '" puesto y listo para tu video! :D', false);
+            }
             return;
           }
           if (result.error) {

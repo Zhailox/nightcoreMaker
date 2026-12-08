@@ -23,6 +23,8 @@
   let lastBgImageRef = null;
   let lastBgBrightness = 100;
   let lastBgContrast = 100;
+  let lastBgCanvasW = 0;
+  let lastBgCanvasH = 0;
   let cachedVignetteGrad = null;
   let cachedVignetteW = 0;
   let cachedVignetteH = 0;
@@ -235,13 +237,19 @@
     }
   }
 
-  /* Pre-renderiza brillo y contraste en un canvas offscreen solo cuando cambian */
+  /* Pre-renderiza brillo y contraste ajustados al tamaño del canvas actual */
   function rebuildProcessedBackground() {
     const state = window.NC.state;
     const img = state.selectedImage;
+    const canvas = document.getElementById('videoCanvas');
+    const canvasW = canvas ? canvas.width : 1280;
+    const canvasH = canvas ? canvas.height : 720;
+
     lastBgImageRef = img;
     lastBgBrightness = state.videoBrightness;
     lastBgContrast = state.videoContrast;
+    lastBgCanvasW = canvasW;
+    lastBgCanvasH = canvasH;
 
     if (!img || (state.videoBrightness === 100 && state.videoContrast === 100)) {
       processedBgCanvas = null;
@@ -255,7 +263,8 @@
       return;
     }
 
-    const scale = Math.min(1, 1920 / Math.max(naturalW, naturalH));
+    const coverScale = Math.max(canvasW / naturalW, canvasH / naturalH);
+    const scale = Math.min(1, coverScale);
     const targetW = Math.max(1, Math.round(naturalW * scale));
     const targetH = Math.max(1, Math.round(naturalH * scale));
 
@@ -266,6 +275,10 @@
       processedBgCanvas.width = targetW;
       processedBgCanvas.height = targetH;
       const offCtx = processedBgCanvas.getContext('2d');
+      offCtx.imageSmoothingEnabled = true;
+      if ('imageSmoothingQuality' in offCtx) {
+        offCtx.imageSmoothingQuality = 'high';
+      }
       offCtx.filter = 'brightness(' + state.videoBrightness + '%) contrast(' + state.videoContrast + '%)';
       offCtx.drawImage(img, 0, 0, targetW, targetH);
       offCtx.filter = 'none';
@@ -545,7 +558,7 @@ async function initSupportedVideoFormats() {
     return supported[0].mime;
   }
 
-  /* Dibuja el fondo en modo cover dentro del canvas con pulso suave por graves */
+  /* Dibuja el fondo en modo cover dentro del canvas con suavizado alto y pulso por graves */
   function drawBackgroundCover(ctx, canvas, imgSource, scaleFactor) {
     const imgW = imgSource.naturalWidth || imgSource.width;
     const imgH = imgSource.naturalHeight || imgSource.height;
@@ -557,6 +570,10 @@ async function initSupportedVideoFormats() {
     const drawH = imgH * baseScale;
     const drawX = (canvas.width - drawW) / 2;
     const drawY = (canvas.height - drawH) / 2;
+    ctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in ctx) {
+      ctx.imageSmoothingQuality = 'high';
+    }
     ctx.drawImage(imgSource, drawX, drawY, drawW, drawH);
   }
 
@@ -769,7 +786,9 @@ async function initSupportedVideoFormats() {
     if (
       state.selectedImage !== lastBgImageRef ||
       state.videoBrightness !== lastBgBrightness ||
-      state.videoContrast !== lastBgContrast
+      state.videoContrast !== lastBgContrast ||
+      canvas.width !== lastBgCanvasW ||
+      canvas.height !== lastBgCanvasH
     ) {
       rebuildProcessedBackground();
     }
