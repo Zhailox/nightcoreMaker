@@ -135,26 +135,48 @@ body {
   border-color: #ffffff;
 }
 
-/* Hero protagonista pegado al header, más alto para lucir el rostro de la ilustración */
+/* Hero protagonista pegado al header, con video en bucle y respaldo visual */
 .portal-hero {
   position: relative;
+  overflow: hidden;
   width: 100%;
   min-height: clamp(560px, 82vh, 820px);
   padding: 56px 32px;
   display: flex;
   align-items: center;
   background-color: var(--c-purple-dark);
-  background-image:
-    linear-gradient(90deg, rgba(20, 9, 36, 0.86) 0%, rgba(36, 17, 61, 0.54) 44%, rgba(20, 9, 36, 0.10) 100%),
-    url("../assets/bg/hero.webp"),
-    url("../assets/bg/hero.jpg");
+  background-image: url("../assets/bg/hero.webp");
   background-position: center 22%;
   background-size: cover;
   background-repeat: no-repeat;
 }
 
-/* Bloque textual del Hero */
+/* Video de fondo del Hero cubriendo el contenedor sin desbordarse */
+.portal-hero-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Veladura degradada sobre el video para mantener contraste legible del texto */
+.portal-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(20, 9, 36, 0.86) 0%, rgba(36, 17, 61, 0.54) 44%, rgba(20, 9, 36, 0.10) 100%);
+}
+
+/* Bloque textual del Hero por encima del video y la veladura */
 .portal-hero-content {
+  position: relative;
+  z-index: 2;
   max-width: 620px;
   display: flex;
   flex-direction: column;
@@ -653,6 +675,9 @@ body {
     min-height: 460px;
     padding: 36px 18px;
     background-position: center 20%;
+  }
+  .portal-hero-video {
+    object-position: center 20%;
   }
   .portal-hero-quote {
     font-size: 20px;
