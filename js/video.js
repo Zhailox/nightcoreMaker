@@ -911,10 +911,11 @@ async function initSupportedVideoFormats() {
       gain.gain.value = state.isMuted ? 0 : Math.max(0, Math.min(1, state.volume / 100));
 
       let effects = null;
-      if (track.useTab1Effects && state.reverbMix > 0 && typeof window.NC.audio.connectAudioEffects === 'function') {
-        effects = window.NC.audio.connectAudioEffects(ctx, source, {
-          reverbMix: state.reverbMix
-        });
+      const useEffects = typeof window.NC.audio.hasAnyAudioEffect === 'function'
+        ? window.NC.audio.hasAnyAudioEffect(state)
+        : false;
+      if (track.useTab1Effects && useEffects && typeof window.NC.audio.connectAudioEffects === 'function') {
+        effects = window.NC.audio.connectAudioEffects(ctx, source, state);
         effects.outputNode.connect(analyser);
       } else {
         source.connect(analyser);
@@ -1131,10 +1132,11 @@ async function initSupportedVideoFormats() {
       monitorGain.gain.value = state.isMuted ? 0 : Math.max(0, Math.min(1, state.volume / 100));
 
       let effects = null;
-      if (track.useTab1Effects && state.reverbMix > 0 && typeof window.NC.audio.connectAudioEffects === 'function') {
-        effects = window.NC.audio.connectAudioEffects(ctx, source, {
-          reverbMix: state.reverbMix
-        });
+      const useEffects = typeof window.NC.audio.hasAnyAudioEffect === 'function'
+        ? window.NC.audio.hasAnyAudioEffect(state)
+        : false;
+      if (track.useTab1Effects && useEffects && typeof window.NC.audio.connectAudioEffects === 'function') {
+        effects = window.NC.audio.connectAudioEffects(ctx, source, state);
         effects.outputNode.connect(analyser);
       } else {
         source.connect(analyser);

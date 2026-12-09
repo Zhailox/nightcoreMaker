@@ -310,6 +310,25 @@
     return Math.abs(stepsFromMin - Math.round(stepsFromMin)) < 1e-6;
   }
 
+  /* Actualiza la variable CSS --vlc-fill de cualquier input range según su min, max y value */
+  function syncSliderFill(inputEl, mode) {
+    if (!inputEl) {
+      return;
+    }
+    const min = Number(inputEl.min || 0);
+    const max = Number(inputEl.max || 100);
+    const val = Number(inputEl.value || 0);
+    const span = max - min;
+    const pct = span > 0 ? ((val - min) / span) * 100 : 0;
+    const clampedPct = Math.min(100, Math.max(0, pct));
+    inputEl.style.setProperty('--vlc-fill', clampedPct.toFixed(1) + '%');
+    if (mode) {
+      inputEl.setAttribute('data-slider-mode', mode);
+    } else if (!inputEl.getAttribute('data-slider-mode')) {
+      inputEl.setAttribute('data-slider-mode', 'precision');
+    }
+  }
+
   /* Crea un controlador de slider dual estilo VLC entre Pasos y Precisión */
   function createDualSliderController(config) {
     let mode = config.initialMode || 'steps';
@@ -317,11 +336,8 @@
 
     /* Actualiza el porcentaje de relleno VLC y el modo visual en el input range */
     function updateVlcVisuals(val) {
-      const span = config.max - config.min;
-      const pct = span > 0 ? ((val - config.min) / span) * 100 : 0;
-      const clampedPct = Math.min(100, Math.max(0, pct));
-      config.inputEl.style.setProperty('--vlc-fill', clampedPct.toFixed(1) + '%');
-      config.inputEl.setAttribute('data-slider-mode', mode);
+      config.inputEl.value = String(val);
+      syncSliderFill(config.inputEl, mode);
     }
 
     /* Sincroniza el atributo step del input sin alterar el valor actual */
@@ -510,14 +526,30 @@
 
   let workspaceSyncRafId = null;
 
+  const WINDOW_MAP = {
+    audio: { elId: 'tabAudio', btnId: 'btnTabAudio', label: 'Nightcore', isFx: false },
+    video: { elId: 'tabVideo', btnId: 'btnTabVideo', label: 'Video (Experimental)', isFx: false },
+    'fx-reverb': { elId: 'winFxReverb', btnId: 'btnTabFxReverb', label: 'Reverberación', isFx: true },
+    'fx-bass': { elId: 'winFxBass', btnId: 'btnTabFxBass', label: 'Bass Boost', isFx: true },
+    'fx-delay': { elId: 'winFxDelay', btnId: 'btnTabFxDelay', label: 'Delay', isFx: true },
+    'fx-overdrive': { elId: 'winFxOverdrive', btnId: 'btnTabFxOverdrive', label: 'Overdrive', isFx: true }
+  };
+
+  /* Devuelve la lista de IDs de ventanas registradas en el escritorio */
+  function getAllWindowIds() {
+    return Object.keys(WINDOW_MAP);
+  }
+
   /* Devuelve el elemento DOM asociado a una ventana del escritorio */
   function getWindowElement(winId) {
-    return document.getElementById(winId === 'video' ? 'tabVideo' : 'tabAudio');
+    const meta = WINDOW_MAP[winId];
+    return meta ? document.getElementById(meta.elId) : null;
   }
 
   /* Devuelve el botón del dispatcher asociado a una ventana */
   function getDispatcherButton(winId) {
-    return document.getElementById(winId === 'video' ? 'btnTabVideo' : 'btnTabAudio');
+    const meta = WINDOW_MAP[winId];
+    return meta ? document.getElementById(meta.btnId) : null;
   }
 
   /* Programa en un único rAF el recálculo de altura mínima del escritorio */
@@ -535,7 +567,7 @@
         desk.style.minHeight = 'auto';
         return;
       }
-      const ids = ['audio', 'video'];
+      const ids = getAllWindowIds();
       let maxBottom = 720;
       for (let i = 0; i < ids.length; i += 1) {
         const winEl = getWindowElement(ids[i]);
@@ -585,33 +617,45 @@
     winEl.style.setProperty('--win-w', Math.round(winState.width) + 'px');
   }
 
-  /* Sincroniza clases de foco, expandido y minimizado en ventanas y dispatcher */
+  /* Sincroniza clases de foco, expandido, minimizado y opciones bloqueadas de FX Audio */
   function syncDispatcherUi() {
     const state = window.NC.state;
-    const ids = ['audio', 'video'];
+    const ids = getAllWindowIds();
+    const fxSelect = document.getElementById('fxAudioSelect');
 
     for (let i = 0; i < ids.length; i += 1) {
       const id = ids[i];
+      const meta = WINDOW_MAP[id];
       const winEl = getWindowElement(id);
       const btnEl = getDispatcherButton(id);
       const expandBtn = document.querySelector('[data-win-expand="' + id + '"]');
       const winState = state.windows[id];
+      const isCreated = !meta.isFx || Boolean(winState && winState.created);
       const isMinimized = Boolean(winState && winState.minimized);
-      const isFocused = !isMinimized && state.focusedWindow === id;
+      const isVisible = isCreated && !isMinimized;
+      const isFocused = isVisible && state.focusedWindow === id;
 
       if (winEl) {
-        winEl.hidden = isMinimized;
+        winEl.hidden = !isVisible;
         winEl.classList.toggle('is-focused', isFocused);
         winEl.classList.toggle('is-inactive', !isFocused);
       }
       if (btnEl) {
+        btnEl.hidden = !isCreated;
         btnEl.classList.toggle('is-focused', isFocused);
-        btnEl.classList.toggle('is-open', !isMinimized && !isFocused);
-        btnEl.classList.toggle('is-minimized', isMinimized);
+        btnEl.classList.toggle('is-open', isVisible && !isFocused);
+        btnEl.classList.toggle('is-minimized', isCreated && isMinimized);
         btnEl.setAttribute('aria-pressed', isFocused ? 'true' : 'false');
       }
       if (expandBtn && winState) {
         expandBtn.textContent = winState.expanded ? '[=]' : '[ ]';
+      }
+      if (meta.isFx && fxSelect) {
+        const opt = fxSelect.querySelector('option[value="' + id + '"]');
+        if (opt) {
+          opt.disabled = isCreated;
+          opt.textContent = isCreated ? meta.label + ' (Abierta)' : meta.label;
+        }
       }
     }
     scheduleWorkspaceSync();
@@ -627,10 +671,12 @@
     }
 
     const wasMinimized = Boolean(winState.minimized);
-    if (!wasMinimized && state.focusedWindow === winId) {
+    const wasCreated = Boolean(winState.created);
+    if (wasCreated && !wasMinimized && state.focusedWindow === winId) {
       return;
     }
 
+    winState.created = true;
     winState.minimized = false;
     winEl.hidden = false;
     state.zCounter += 1;
@@ -658,6 +704,50 @@
     focusWindow(winId);
   }
 
+  /* Abre o restaura una ventana de efecto desde el selector FX Audio */
+  function openFxWindow(winId) {
+    const meta = WINDOW_MAP[winId];
+    const winState = window.NC.state.windows[winId];
+    if (!meta || !meta.isFx || !winState) {
+      return;
+    }
+    winState.created = true;
+    winState.minimized = false;
+    focusWindow(winId);
+  }
+
+  /* Cierra definitivamente una ventana FX y libera su opción en el selector sin apagar el efecto */
+  function closeFxWindow(winId) {
+    const state = window.NC.state;
+    const meta = WINDOW_MAP[winId];
+    const winState = state.windows[winId];
+    if (!meta || !meta.isFx || !winState) {
+      return;
+    }
+    winState.created = false;
+    winState.minimized = false;
+    winState.expanded = false;
+    winState.savedBounds = null;
+
+    if (state.focusedWindow === winId) {
+      const ids = getAllWindowIds();
+      let nextFocus = '';
+      for (let i = 0; i < ids.length; i += 1) {
+        const candidate = state.windows[ids[i]];
+        const candidateMeta = WINDOW_MAP[ids[i]];
+        if (candidate && (!candidateMeta.isFx || candidate.created) && !candidate.minimized) {
+          nextFocus = ids[i];
+          break;
+        }
+      }
+      state.focusedWindow = nextFocus;
+      if (nextFocus) {
+        state.activeTab = nextFocus;
+      }
+    }
+    syncDispatcherUi();
+  }
+
   /* Minimiza una ventana conservando su contenido y pasando el foco si otra está abierta */
   function minimizeWindow(winId) {
     const state = window.NC.state;
@@ -666,13 +756,20 @@
       return;
     }
     winState.minimized = true;
-    const otherId = winId === 'audio' ? 'video' : 'audio';
     if (state.focusedWindow === winId) {
-      if (state.windows[otherId] && !state.windows[otherId].minimized) {
-        state.focusedWindow = otherId;
-        state.activeTab = otherId;
-      } else {
-        state.focusedWindow = '';
+      const ids = getAllWindowIds();
+      let nextFocus = '';
+      for (let i = 0; i < ids.length; i += 1) {
+        const candidate = state.windows[ids[i]];
+        const candidateMeta = WINDOW_MAP[ids[i]];
+        if (ids[i] !== winId && candidate && (!candidateMeta.isFx || candidate.created) && !candidate.minimized) {
+          nextFocus = ids[i];
+          break;
+        }
+      }
+      state.focusedWindow = nextFocus;
+      if (nextFocus) {
+        state.activeTab = nextFocus;
       }
     }
     syncDispatcherUi();
@@ -739,25 +836,35 @@
     syncDispatcherUi();
   }
 
-  /* Restablece la posición y ancho en cascada de todas las ventanas visibles */
+  /* Restablece la posición y ancho en cascada de todas las ventanas creadas */
   function resetWindowsLayout() {
     const state = window.NC.state;
-    state.windows.audio.expanded = false;
-    state.windows.audio.savedBounds = null;
-    state.windows.audio.x = 18;
-    state.windows.audio.y = 16;
-    state.windows.audio.width = 720;
+    const defaults = {
+      audio: { x: 18, y: 16, width: 720 },
+      video: { x: 64, y: 52, width: 740 },
+      'fx-reverb': { x: 96, y: 40, width: 420 },
+      'fx-bass': { x: 132, y: 76, width: 420 },
+      'fx-delay': { x: 168, y: 112, width: 420 },
+      'fx-overdrive': { x: 204, y: 148, width: 420 }
+    };
 
-    state.windows.video.expanded = false;
-    state.windows.video.savedBounds = null;
-    state.windows.video.x = 64;
-    state.windows.video.y = 52;
-    state.windows.video.width = 740;
+    const ids = getAllWindowIds();
+    for (let i = 0; i < ids.length; i += 1) {
+      const id = ids[i];
+      const winState = state.windows[id];
+      const def = defaults[id];
+      if (!winState || !def) {
+        continue;
+      }
+      winState.expanded = false;
+      winState.savedBounds = null;
+      winState.x = def.x;
+      winState.y = def.y;
+      winState.width = def.width;
+      clampWindowToDesk(id);
+      applyWindowGeometry(id);
+    }
 
-    clampWindowToDesk('audio');
-    clampWindowToDesk('video');
-    applyWindowGeometry('audio');
-    applyWindowGeometry('video');
     syncDispatcherUi();
     setStatus('Ventanas ordenadas en cascada :D', false);
   }
@@ -939,13 +1046,27 @@
   function bindEvents() {
     const state = window.NC.state;
 
-    document.getElementById('btnTabAudio').addEventListener('click', function () {
-      toggleWindow('audio');
-    });
+    const ids = getAllWindowIds();
+    for (let i = 0; i < ids.length; i += 1) {
+      const id = ids[i];
+      const btn = getDispatcherButton(id);
+      if (btn) {
+        btn.addEventListener('click', function () {
+          toggleWindow(id);
+        });
+      }
+    }
 
-    document.getElementById('btnTabVideo').addEventListener('click', function () {
-      toggleWindow('video');
-    });
+    const fxAudioSelect = document.getElementById('fxAudioSelect');
+    if (fxAudioSelect) {
+      fxAudioSelect.addEventListener('change', function (ev) {
+        const targetWinId = ev.target.value;
+        if (targetWinId) {
+          openFxWindow(targetWinId);
+          ev.target.value = '';
+        }
+      });
+    }
 
     document.getElementById('btnResetWindows').addEventListener('click', function () {
       resetWindowsLayout();
@@ -956,6 +1077,14 @@
       minButtons[i].addEventListener('click', function (ev) {
         const winId = ev.currentTarget.getAttribute('data-win-minimize');
         minimizeWindow(winId);
+      });
+    }
+
+    const closeButtons = document.querySelectorAll('[data-win-close]');
+    for (let i = 0; i < closeButtons.length; i += 1) {
+      closeButtons[i].addEventListener('click', function (ev) {
+        const winId = ev.currentTarget.getAttribute('data-win-close');
+        closeFxWindow(winId);
       });
     }
 
@@ -973,6 +1102,7 @@
         if (
           ev.target.closest('[data-win-minimize]') ||
           ev.target.closest('[data-win-expand]') ||
+          ev.target.closest('[data-win-close]') ||
           ev.target.closest('.w2k-titlebar') ||
           ev.target.closest('.w2k-resize-grip')
         ) {
@@ -1022,20 +1152,22 @@
       }
       viewportResizeRaf = window.requestAnimationFrame(function () {
         viewportResizeRaf = null;
-        clampWindowToDesk('audio');
-        clampWindowToDesk('video');
-        applyWindowGeometry('audio');
-        applyWindowGeometry('video');
+        const winIds = getAllWindowIds();
+        for (let i = 0; i < winIds.length; i += 1) {
+          clampWindowToDesk(winIds[i]);
+          applyWindowGeometry(winIds[i]);
+        }
         scheduleWorkspaceSync();
       });
     });
 
     bindWindowDragging();
     bindWindowResizing();
-    clampWindowToDesk('audio');
-    clampWindowToDesk('video');
-    applyWindowGeometry('audio');
-    applyWindowGeometry('video');
+    const initialWinIds = getAllWindowIds();
+    for (let i = 0; i < initialWinIds.length; i += 1) {
+      clampWindowToDesk(initialWinIds[i]);
+      applyWindowGeometry(initialWinIds[i]);
+    }
     syncDispatcherUi();
 
     /* Sincroniza la altura del escritorio cuando cambia el alto interno de una ventana */
@@ -1103,31 +1235,73 @@
       }
     });
 
-    const reverbController = createDualSliderController({
-      inputEl: document.getElementById('reverbSlider'),
-      modeBtnEl: document.getElementById('reverbModeBtn'),
-      modeLabelEl: document.getElementById('reverbModeLabel'),
-      min: 0,
-      max: 100,
-      stepCoarse: 10,
-      stepFine: 1,
-      decimals: 0,
-      initialMode: 'steps',
-      getValue: function () {
-        return state.reverbMix;
+    const audioEffectConfigs = [
+      {
+        prop: 'reverbMix',
+        modeProp: 'reverbMode',
+        ctrlName: 'reverbController',
+        sliderId: 'reverbSlider',
+        modeBtnId: 'reverbModeBtn',
+        modeLabelId: 'reverbModeLabel',
+        setter: 'setReverbMix'
       },
-      onChange: function (newMix) {
-        if (window.NC.audio) {
-          window.NC.audio.setReverbMix(newMix);
-        }
+      {
+        prop: 'bassBoost',
+        modeProp: 'bassBoostMode',
+        ctrlName: 'bassBoostController',
+        sliderId: 'bassBoostSlider',
+        modeBtnId: 'bassBoostModeBtn',
+        modeLabelId: 'bassBoostModeLabel',
+        setter: 'setBassBoost'
       },
-      onModeChange: function (newMode) {
-        state.reverbMode = newMode;
+      {
+        prop: 'delayMix',
+        modeProp: 'delayMode',
+        ctrlName: 'delayController',
+        sliderId: 'delaySlider',
+        modeBtnId: 'delayModeBtn',
+        modeLabelId: 'delayModeLabel',
+        setter: 'setDelayMix'
       },
-      formatModeLabel: function (mode) {
-        return mode === 'steps' ? 'Modo actual: Pasos (10%)' : 'Modo actual: Precisión (1%)';
+      {
+        prop: 'overdriveMix',
+        modeProp: 'overdriveMode',
+        ctrlName: 'overdriveController',
+        sliderId: 'overdriveSlider',
+        modeBtnId: 'overdriveModeBtn',
+        modeLabelId: 'overdriveModeLabel',
+        setter: 'setOverdriveMix'
       }
-    });
+    ];
+
+    for (let i = 0; i < audioEffectConfigs.length; i += 1) {
+      const cfg = audioEffectConfigs[i];
+      window.NC.ui[cfg.ctrlName] = createDualSliderController({
+        inputEl: document.getElementById(cfg.sliderId),
+        modeBtnEl: document.getElementById(cfg.modeBtnId),
+        modeLabelEl: document.getElementById(cfg.modeLabelId),
+        min: 0,
+        max: 100,
+        stepCoarse: 10,
+        stepFine: 1,
+        decimals: 0,
+        initialMode: 'steps',
+        getValue: function () {
+          return state[cfg.prop];
+        },
+        onChange: function (newVal) {
+          if (window.NC.audio && typeof window.NC.audio[cfg.setter] === 'function') {
+            window.NC.audio[cfg.setter](newVal);
+          }
+        },
+        onModeChange: function (newMode) {
+          state[cfg.modeProp] = newMode;
+        },
+        formatModeLabel: function (mode) {
+          return mode === 'steps' ? 'Modo actual: Pasos (10%)' : 'Modo actual: Precisión (1%)';
+        }
+      });
+    }
 
     const barCountController = createDualSliderController({
       inputEl: document.getElementById('barCountSlider'),
@@ -1261,7 +1435,6 @@
 
     window.NC.ui.rateController = rateController;
     window.NC.ui.volumeController = volumeController;
-    window.NC.ui.reverbController = reverbController;
     window.NC.ui.barCountController = barCountController;
     window.NC.ui.fxIntensityController = fxIntensityController;
     window.NC.ui.brightnessController = brightnessController;
@@ -1318,11 +1491,60 @@
       }
     });
 
-    document.getElementById('resetAudioAdvancedBtn').addEventListener('click', function () {
-      if (window.NC.audio) {
-        window.NC.audio.resetAdvancedControls();
+    const fxCheckboxes = [
+      { id: 'fxReverbEnabled', key: 'reverb' },
+      { id: 'fxBassEnabled', key: 'bass' },
+      { id: 'fxDelayEnabled', key: 'delay' },
+      { id: 'fxOverdriveEnabled', key: 'overdrive' }
+    ];
+    for (let i = 0; i < fxCheckboxes.length; i += 1) {
+      const cbCfg = fxCheckboxes[i];
+      const cbEl = document.getElementById(cbCfg.id);
+      if (cbEl) {
+        cbEl.addEventListener('change', function (ev) {
+          if (window.NC.audio && typeof window.NC.audio.setEffectEnabled === 'function') {
+            window.NC.audio.setEffectEnabled(cbCfg.key, Boolean(ev.target.checked));
+          }
+        });
       }
-    });
+    }
+
+    const fxSubSliders = [
+      { id: 'reverbDecaySlider', key: 'reverbDecay' },
+      { id: 'reverbPreDelaySlider', key: 'reverbPreDelayMs' },
+      { id: 'reverbLowpassSlider', key: 'reverbLowpassHz' },
+      { id: 'bassFreqSlider', key: 'bassFreqHz' },
+      { id: 'bassQSlider', key: 'bassQ' },
+      { id: 'bassCompSlider', key: 'bassCompDb' },
+      { id: 'delayTimeSlider', key: 'delayTimeMs' },
+      { id: 'delayFeedbackSlider', key: 'delayFeedback' },
+      { id: 'delayFilterSlider', key: 'delayFilterHz' },
+      { id: 'overdriveToneSlider', key: 'overdriveToneHz' },
+      { id: 'overdriveCompSlider', key: 'overdriveCompDb' }
+    ];
+    for (let i = 0; i < fxSubSliders.length; i += 1) {
+      const subCfg = fxSubSliders[i];
+      const subEl = document.getElementById(subCfg.id);
+      if (subEl) {
+        syncSliderFill(subEl, 'precision');
+        subEl.addEventListener('input', function (ev) {
+          syncSliderFill(ev.target, 'precision');
+          if (window.NC.audio && typeof window.NC.audio.setEffectParam === 'function') {
+            window.NC.audio.setEffectParam(subCfg.key, Number(ev.target.value));
+          }
+        });
+      }
+    }
+
+    const fxResetBtns = document.querySelectorAll('[data-fx-reset]');
+    for (let i = 0; i < fxResetBtns.length; i += 1) {
+      fxResetBtns[i].addEventListener('click', function (ev) {
+        const winId = ev.currentTarget.getAttribute('data-fx-reset');
+        if (window.NC.audio && typeof window.NC.audio.resetSingleEffect === 'function') {
+          window.NC.audio.resetSingleEffect(winId);
+        }
+      });
+    }
 
     document.getElementById('wavFileNameInput').addEventListener('input', function () {
       state.wavNameEdited = true;
@@ -1529,6 +1751,7 @@
     setChibiPose: setChibiPose,
     initWaveElement: initWaveElement,
     createDualSliderController: createDualSliderController,
+    syncSliderFill: syncSliderFill,
     openModal: openModal,
     updateModal: updateModal,
     finishModal: finishModal,

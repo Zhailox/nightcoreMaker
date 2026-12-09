@@ -27,6 +27,20 @@
       <a href="index.html" class="w2k-btn retro-link-btn">Inicio</a>
       <button type="button" id="btnTabAudio" class="w2k-task-btn is-focused" data-window-target="audio" aria-pressed="true">Nightcore</button>
       <button type="button" id="btnTabVideo" class="w2k-task-btn is-minimized" data-window-target="video" aria-pressed="false">Video (Experimental)</button>
+      <button type="button" id="btnTabFxReverb" class="w2k-task-btn is-fx" data-window-target="fx-reverb" aria-pressed="false" hidden>Reverberación</button>
+      <button type="button" id="btnTabFxBass" class="w2k-task-btn is-fx" data-window-target="fx-bass" aria-pressed="false" hidden>Bass Boost</button>
+      <button type="button" id="btnTabFxDelay" class="w2k-task-btn is-fx" data-window-target="fx-delay" aria-pressed="false" hidden>Delay</button>
+      <button type="button" id="btnTabFxOverdrive" class="w2k-task-btn is-fx" data-window-target="fx-overdrive" aria-pressed="false" hidden>Overdrive</button>
+      <div class="w2k-fx-picker">
+        <label for="fxAudioSelect" class="w2k-fx-picker-label">FX Audio:</label>
+        <select id="fxAudioSelect" class="w2k-fx-select" aria-label="Abrir ventana de efecto de audio">
+          <option value="">+ Abrir efecto...</option>
+          <option value="fx-reverb">Reverberación</option>
+          <option value="fx-bass">Bass Boost</option>
+          <option value="fx-delay">Delay</option>
+          <option value="fx-overdrive">Overdrive</option>
+        </select>
+      </div>
       <button type="button" id="btnResetWindows" class="w2k-btn w2k-reset-layout-btn">Ordenar ventanas</button>
     </nav>
   </header>
@@ -101,23 +115,6 @@
             <button type="button" id="stopBtn">Detener</button>
             <span id="playbackTimeLabel">00:00 / 00:00</span>
           </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>3b. Controles avanzados</legend>
-          <details id="audioAdvancedDetails">
-            <summary>Controles avanzados de audio</summary>
-            <div>
-              <label for="reverbSlider">Reverberación:</label>
-              <input type="range" id="reverbSlider" min="0" max="100" step="10" value="0">
-              <strong id="reverbValue">0% (Apagada)</strong>
-              <button type="button" id="reverbModeBtn">Cambiar modo del slider</button>
-              <span id="reverbModeLabel">Modo actual: Pasos (10%)</span>
-            </div>
-            <div>
-              <button type="button" id="resetAudioAdvancedBtn">Restaurar controles</button>
-            </div>
-          </details>
         </fieldset>
 
         <fieldset>
@@ -314,6 +311,197 @@
         </fieldset>
       </div>
       <div class="w2k-resize-grip" data-resize-window="video" aria-hidden="true"></div>
+    </section>
+
+    <!-- Ventana FX: Reverberación -->
+    <section id="winFxReverb" class="w2k-window w2k-fx-window is-inactive" data-window-id="fx-reverb" aria-label="Efecto Reverberación" hidden>
+      <div class="w2k-titlebar" data-drag-window="fx-reverb">
+        <span class="w2k-titlebar-text">Reverberacion.exe</span>
+        <div class="w2k-titlebar-controls">
+          <button type="button" class="w2k-win-btn" data-win-minimize="fx-reverb" aria-label="Ocultar Reverberación al dispatcher" title="Ocultar al dispatcher">_</button>
+          <button type="button" class="w2k-win-btn" data-win-expand="fx-reverb" aria-label="Expandir o restaurar Reverberación">[ ]</button>
+          <button type="button" class="w2k-win-btn" data-win-close="fx-reverb" aria-label="Cerrar ventana de Reverberación" title="Cerrar ventana">X</button>
+        </div>
+      </div>
+      <div class="w2k-window-body">
+        <div class="w2k-fx-enable-row">
+          <label><input type="checkbox" id="fxReverbEnabled"> Activar Reverberación</label>
+          <button type="button" class="w2k-btn" data-fx-reset="fx-reverb">Restaurar efecto</button>
+        </div>
+        <fieldset>
+          <legend>Mezcla principal</legend>
+          <div>
+            <label for="reverbSlider">Reverberación:</label>
+            <input type="range" id="reverbSlider" min="0" max="100" step="10" value="0">
+            <strong id="reverbValue">0% (Apagada)</strong>
+          </div>
+          <div>
+            <button type="button" id="reverbModeBtn">Cambiar modo del slider</button>
+            <span id="reverbModeLabel">Modo actual: Pasos (10%)</span>
+          </div>
+        </fieldset>
+        <fieldset class="w2k-fx-subcontrols">
+          <legend>Parámetros DSP</legend>
+          <div>
+            <label for="reverbDecaySlider">Decay:</label>
+            <input type="range" id="reverbDecaySlider" min="0.8" max="4.5" step="0.2" value="2.4">
+            <strong id="reverbDecayValue">2.4 s</strong>
+          </div>
+          <div>
+            <label for="reverbPreDelaySlider">Pre-delay:</label>
+            <input type="range" id="reverbPreDelaySlider" min="0" max="80" step="5" value="15">
+            <strong id="reverbPreDelayValue">15 ms</strong>
+          </div>
+          <div>
+            <label for="reverbLowpassSlider">Corte agudos:</label>
+            <input type="range" id="reverbLowpassSlider" min="2500" max="12000" step="500" value="7000">
+            <strong id="reverbLowpassValue">7000 Hz</strong>
+          </div>
+        </fieldset>
+      </div>
+      <div class="w2k-resize-grip" data-resize-window="fx-reverb" aria-hidden="true"></div>
+    </section>
+
+    <!-- Ventana FX: Bass Boost -->
+    <section id="winFxBass" class="w2k-window w2k-fx-window is-inactive" data-window-id="fx-bass" aria-label="Efecto Bass Boost" hidden>
+      <div class="w2k-titlebar" data-drag-window="fx-bass">
+        <span class="w2k-titlebar-text">BassBoost.exe</span>
+        <div class="w2k-titlebar-controls">
+          <button type="button" class="w2k-win-btn" data-win-minimize="fx-bass" aria-label="Ocultar Bass Boost al dispatcher" title="Ocultar al dispatcher">_</button>
+          <button type="button" class="w2k-win-btn" data-win-expand="fx-bass" aria-label="Expandir o restaurar Bass Boost">[ ]</button>
+          <button type="button" class="w2k-win-btn" data-win-close="fx-bass" aria-label="Cerrar ventana de Bass Boost" title="Cerrar ventana">X</button>
+        </div>
+      </div>
+      <div class="w2k-window-body">
+        <div class="w2k-fx-enable-row">
+          <label><input type="checkbox" id="fxBassEnabled"> Activar Bass Boost</label>
+          <button type="button" class="w2k-btn" data-fx-reset="fx-bass">Restaurar efecto</button>
+        </div>
+        <fieldset>
+          <legend>Intensidad principal</legend>
+          <div>
+            <label for="bassBoostSlider">Bass Boost:</label>
+            <input type="range" id="bassBoostSlider" min="0" max="100" step="10" value="0">
+            <strong id="bassBoostValue">0% (Apagado)</strong>
+          </div>
+          <div>
+            <button type="button" id="bassBoostModeBtn">Cambiar modo del slider</button>
+            <span id="bassBoostModeLabel">Modo actual: Pasos (10%)</span>
+          </div>
+        </fieldset>
+        <fieldset class="w2k-fx-subcontrols">
+          <legend>Parámetros DSP</legend>
+          <div>
+            <label for="bassFreqSlider">Frecuencia:</label>
+            <input type="range" id="bassFreqSlider" min="50" max="180" step="10" value="100">
+            <strong id="bassFreqValue">100 Hz</strong>
+          </div>
+          <div>
+            <label for="bassQSlider">Ancho Q:</label>
+            <input type="range" id="bassQSlider" min="0.4" max="1.4" step="0.1" value="0.7">
+            <strong id="bassQValue">0.7</strong>
+          </div>
+          <div>
+            <label for="bassCompSlider">Compensación:</label>
+            <input type="range" id="bassCompSlider" min="-6" max="0" step="1" value="-2">
+            <strong id="bassCompValue">-2 dB</strong>
+          </div>
+        </fieldset>
+      </div>
+      <div class="w2k-resize-grip" data-resize-window="fx-bass" aria-hidden="true"></div>
+    </section>
+
+    <!-- Ventana FX: Delay -->
+    <section id="winFxDelay" class="w2k-window w2k-fx-window is-inactive" data-window-id="fx-delay" aria-label="Efecto Delay" hidden>
+      <div class="w2k-titlebar" data-drag-window="fx-delay">
+        <span class="w2k-titlebar-text">Delay.exe</span>
+        <div class="w2k-titlebar-controls">
+          <button type="button" class="w2k-win-btn" data-win-minimize="fx-delay" aria-label="Ocultar Delay al dispatcher" title="Ocultar al dispatcher">_</button>
+          <button type="button" class="w2k-win-btn" data-win-expand="fx-delay" aria-label="Expandir o restaurar Delay">[ ]</button>
+          <button type="button" class="w2k-win-btn" data-win-close="fx-delay" aria-label="Cerrar ventana de Delay" title="Cerrar ventana">X</button>
+        </div>
+      </div>
+      <div class="w2k-window-body">
+        <div class="w2k-fx-enable-row">
+          <label><input type="checkbox" id="fxDelayEnabled"> Activar Delay</label>
+          <button type="button" class="w2k-btn" data-fx-reset="fx-delay">Restaurar efecto</button>
+        </div>
+        <fieldset>
+          <legend>Mezcla principal</legend>
+          <div>
+            <label for="delaySlider">Delay:</label>
+            <input type="range" id="delaySlider" min="0" max="100" step="10" value="0">
+            <strong id="delayValue">0% (Apagado)</strong>
+          </div>
+          <div>
+            <button type="button" id="delayModeBtn">Cambiar modo del slider</button>
+            <span id="delayModeLabel">Modo actual: Pasos (10%)</span>
+          </div>
+        </fieldset>
+        <fieldset class="w2k-fx-subcontrols">
+          <legend>Parámetros DSP</legend>
+          <div>
+            <label for="delayTimeSlider">Tiempo:</label>
+            <input type="range" id="delayTimeSlider" min="80" max="650" step="20" value="280">
+            <strong id="delayTimeValue">280 ms</strong>
+          </div>
+          <div>
+            <label for="delayFeedbackSlider">Feedback:</label>
+            <input type="range" id="delayFeedbackSlider" min="0" max="75" step="5" value="35">
+            <strong id="delayFeedbackValue">35%</strong>
+          </div>
+          <div>
+            <label for="delayFilterSlider">Filtro eco:</label>
+            <input type="range" id="delayFilterSlider" min="1500" max="9000" step="500" value="4500">
+            <strong id="delayFilterValue">4500 Hz</strong>
+          </div>
+        </fieldset>
+      </div>
+      <div class="w2k-resize-grip" data-resize-window="fx-delay" aria-hidden="true"></div>
+    </section>
+
+    <!-- Ventana FX: Overdrive -->
+    <section id="winFxOverdrive" class="w2k-window w2k-fx-window is-inactive" data-window-id="fx-overdrive" aria-label="Efecto Overdrive" hidden>
+      <div class="w2k-titlebar" data-drag-window="fx-overdrive">
+        <span class="w2k-titlebar-text">Overdrive.exe</span>
+        <div class="w2k-titlebar-controls">
+          <button type="button" class="w2k-win-btn" data-win-minimize="fx-overdrive" aria-label="Ocultar Overdrive al dispatcher" title="Ocultar al dispatcher">_</button>
+          <button type="button" class="w2k-win-btn" data-win-expand="fx-overdrive" aria-label="Expandir o restaurar Overdrive">[ ]</button>
+          <button type="button" class="w2k-win-btn" data-win-close="fx-overdrive" aria-label="Cerrar ventana de Overdrive" title="Cerrar ventana">X</button>
+        </div>
+      </div>
+      <div class="w2k-window-body">
+        <div class="w2k-fx-enable-row">
+          <label><input type="checkbox" id="fxOverdriveEnabled"> Activar Overdrive</label>
+          <button type="button" class="w2k-btn" data-fx-reset="fx-overdrive">Restaurar efecto</button>
+        </div>
+        <fieldset>
+          <legend>Empuje principal</legend>
+          <div>
+            <label for="overdriveSlider">Overdrive:</label>
+            <input type="range" id="overdriveSlider" min="0" max="100" step="10" value="0">
+            <strong id="overdriveValue">0% (Apagado)</strong>
+          </div>
+          <div>
+            <button type="button" id="overdriveModeBtn">Cambiar modo del slider</button>
+            <span id="overdriveModeLabel">Modo actual: Pasos (10%)</span>
+          </div>
+        </fieldset>
+        <fieldset class="w2k-fx-subcontrols">
+          <legend>Parámetros DSP</legend>
+          <div>
+            <label for="overdriveToneSlider">Tono:</label>
+            <input type="range" id="overdriveToneSlider" min="2000" max="10000" step="500" value="5500">
+            <strong id="overdriveToneValue">5500 Hz</strong>
+          </div>
+          <div>
+            <label for="overdriveCompSlider">Compensación:</label>
+            <input type="range" id="overdriveCompSlider" min="-8" max="0" step="1" value="-2">
+            <strong id="overdriveCompValue">-2 dB</strong>
+          </div>
+        </fieldset>
+      </div>
+      <div class="w2k-resize-grip" data-resize-window="fx-overdrive" aria-hidden="true"></div>
     </section>
   </main>
 

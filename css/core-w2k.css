@@ -106,6 +106,64 @@ button:disabled {
   margin-left: auto;
 }
 
+/* Selector FX Audio en la barra del dispatcher */
+.w2k-fx-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 6px;
+  background: var(--c-lilac-mid);
+  border-top: 2px solid var(--c-purple-dark);
+  border-left: 2px solid var(--c-purple-dark);
+  border-right: 2px solid var(--c-lilac-light);
+  border-bottom: 2px solid var(--c-lilac-light);
+}
+
+/* Etiqueta del selector FX Audio */
+.w2k-fx-picker-label {
+  font-family: var(--w2k-font-ui);
+  font-size: 11px;
+  font-weight: bold;
+  color: var(--c-purple-abyss);
+}
+
+/* Desplegable compacto para abrir ventanas de efectos */
+.w2k-fx-select {
+  width: auto;
+  min-width: 140px;
+  padding: 2px 24px 2px 6px;
+  font-size: 12px;
+}
+
+/* Fila superior de activación y reseteo dentro de cada ventana FX */
+.w2k-fx-enable-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--c-lilac-light);
+  border-top: 2px solid var(--c-purple-dark);
+  border-left: 2px solid var(--c-purple-dark);
+  border-right: 2px solid var(--c-lilac-light);
+  border-bottom: 2px solid var(--c-lilac-light);
+}
+
+/* Etiqueta destacada del checkbox de activación del efecto */
+.w2k-fx-enable-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+/* Botones de tareas de efectos en el dispatcher */
+.w2k-task-btn.is-fx {
+  border-top-color: var(--c-mint-soft);
+}
+
 /* Área de escritorio donde flotan las ventanas, creciendo para empujar el footer al fondo */
 .w2k-desktop-area {
   position: relative;

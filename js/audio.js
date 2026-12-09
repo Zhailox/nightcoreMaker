@@ -1,4 +1,4 @@
-/* Motor de audio Web Audio API, reverberación corta bajo demanda y exportación WAV */
+/* Motor de audio Web Audio API, efectos avanzados bajo demanda y exportación WAV */
 (function () {
   window.NC = window.NC || {};
 
@@ -8,11 +8,14 @@
   let playbackTimerId = null;
 
   const reverbImpulseCache = new Map();
+  let overdriveCurveCache = null;
   const MAX_AUDIO_FILE_BYTES = 200 * 1024 * 1024;
   const MAX_WAV_BYTES = 500 * 1024 * 1024;
   const WARN_DURATION_SECONDS = 600;
   const MAX_DURATION_SECONDS = 2700;
-  const REVERB_IMPULSE_SECONDS = 0.7;
+  const REVERB_IMPULSE_SECONDS = 2.4;
+  const DELAY_TAIL_SECONDS = 1.5;
+  const PARAM_SMOOTH_TC = 0.025;
 
   /* Crea o reanuda el AudioContext nativo de forma segura */
   async function ensureAudioContext() {
@@ -114,129 +117,455 @@
     };
   }
 
-  /* Genera o reutiliza un impulso corto sintético de 0.7s suavizado para ConvolverNode */
-  function getOrCreateReverbImpulse(ctx) {
+  /* Genera o reutiliza un impulso estéreo según duración de decay para ConvolverNode */
+  function getOrCreateReverbImpulse(ctx, decaySeconds) {
+    const safeDecay = Math.max(0.8, Math.min(4.5, Number(decaySeconds) || REVERB_IMPULSE_SECONDS));
     const sampleRate = ctx.sampleRate;
-    if (reverbImpulseCache.has(sampleRate)) {
-      return reverbImpulseCache.get(sampleRate);
+    const cacheKey = sampleRate + '_' + safeDecay.toFixed(2);
+    if (reverbImpulseCache.has(cacheKey)) {
+      return reverbImpulseCache.get(cacheKey);
+    }
+    if (reverbImpulseCache.size >= 12) {
+      reverbImpulseCache.clear();
     }
 
-    const length = Math.max(1, Math.floor(sampleRate * REVERB_IMPULSE_SECONDS));
+    const length = Math.max(1, Math.floor(sampleRate * safeDecay));
     const impulse = ctx.createBuffer(2, length, sampleRate);
 
     for (let ch = 0; ch < 2; ch += 1) {
       const data = impulse.getChannelData(ch);
       let last = 0;
       for (let i = 0; i < length; i += 1) {
-        const decay = Math.pow(1 - i / length, 2.8);
+        const progress = i / length;
+        const decay = Math.pow(1 - progress, 3.2);
         const white = (Math.random() * 2 - 1) * decay;
-        last = last * 0.72 + white * 0.28;
-        data[i] = last * 0.65;
+        last = last * 0.68 + white * 0.32;
+        data[i] = last * 0.8;
       }
     }
 
-    reverbImpulseCache.set(sampleRate, impulse);
+    reverbImpulseCache.set(cacheKey, impulse);
     return impulse;
   }
 
-  /* Conecta reverberación suave dry/wet creando el ConvolverNode solo si mix > 0% */
+  /* Convierte decibelios a ganancia lineal */
+  function dbToGain(db) {
+    return Math.pow(10, Number(db) / 20);
+  }
+
+  /* Aplica un valor a un AudioParam de forma inmediata o suavizada con setTargetAtTime */
+  function applyAudioParam(param, targetValue, ctx, immediate) {
+    if (!param || !Number.isFinite(targetValue)) {
+      return;
+    }
+    if (immediate || !ctx || typeof param.setTargetAtTime !== 'function') {
+      param.value = targetValue;
+      return;
+    }
+    param.setTargetAtTime(targetValue, ctx.currentTime, PARAM_SMOOTH_TC);
+  }
+
+  /* Genera o reutiliza una curva cálida de soft-clipping para WaveShaperNode */
+  function getOrCreateOverdriveCurve() {
+    if (overdriveCurveCache) {
+      return overdriveCurveCache;
+    }
+    const samples = 4096;
+    const curve = new Float32Array(samples);
+    const norm = Math.tanh(3.5);
+    for (let i = 0; i < samples; i += 1) {
+      const x = (i * 2) / (samples - 1) - 1;
+      curve[i] = Math.tanh(x * 3.5) / norm;
+    }
+    overdriveCurveCache = curve;
+    return curve;
+  }
+
+  /* Indica si hay al menos un efecto activado por checkbox y con mezcla mayor a 0% */
+  function hasAnyAudioEffect(targetState) {
+    const s = targetState || window.NC.state;
+    return (
+      (Boolean(s.reverbEnabled) && Number(s.reverbMix) > 0) ||
+      (Boolean(s.bassEnabled) && Number(s.bassBoost) > 0) ||
+      (Boolean(s.delayEnabled) && Number(s.delayMix) > 0) ||
+      (Boolean(s.overdriveEnabled) && Number(s.overdriveMix) > 0)
+    );
+  }
+
+  /* Calcula la cola dinámica en segundos para que Reverb y Delay no se corten al exportar */
+  function computeExportTailSeconds(targetState) {
+    const s = targetState || window.NC.state;
+    let reverbTail = 0;
+    let delayTail = 0;
+
+    if (Boolean(s.reverbEnabled) && Number(s.reverbMix) > 0) {
+      const decay = Math.max(0.8, Math.min(4.5, Number(s.reverbDecay) || REVERB_IMPULSE_SECONDS));
+      const preDelay = Math.max(0, Math.min(80, Number(s.reverbPreDelayMs) || 0)) / 1000;
+      reverbTail = preDelay + decay;
+    }
+
+    if (Boolean(s.delayEnabled) && Number(s.delayMix) > 0) {
+      const timeSec = Math.max(0.08, Math.min(0.65, (Number(s.delayTimeMs) || 280) / 1000));
+      const fb = Math.max(0.01, Math.min(0.75, (Number(s.delayFeedback) || 0) / 100));
+      const echoes = fb <= 0.01 ? 1 : Math.ceil(Math.log(0.001) / Math.log(fb));
+      delayTail = Math.min(12.0, Math.max(DELAY_TAIL_SECONDS, echoes * timeSec));
+    }
+
+    return Math.max(reverbTail, delayTail);
+  }
+
+  /* Desconecta un nodo Web Audio de forma segura */
+  function safeDisconnect(node) {
+    if (!node) {
+      return;
+    }
+    try {
+      node.disconnect();
+    } catch (err) {
+      console.warn('Nodo ya desconectado:', err);
+    }
+  }
+
+  /* Conecta Bass Boost, Overdrive, Delay, Reverberación con subcontroles DSP y compresor */
   function connectAudioEffects(ctx, inputNode, options) {
     const state = window.NC.state;
     const opts = options || {};
-    const initialMix = typeof opts.reverbMix === 'number' ? opts.reverbMix : state.reverbMix;
+    const current = {
+      reverbEnabled: typeof opts.reverbEnabled === 'boolean' ? opts.reverbEnabled : Boolean(state.reverbEnabled),
+      reverbMix: typeof opts.reverbMix === 'number' ? opts.reverbMix : state.reverbMix,
+      reverbDecay: typeof opts.reverbDecay === 'number' ? opts.reverbDecay : state.reverbDecay,
+      reverbPreDelayMs: typeof opts.reverbPreDelayMs === 'number' ? opts.reverbPreDelayMs : state.reverbPreDelayMs,
+      reverbLowpassHz: typeof opts.reverbLowpassHz === 'number' ? opts.reverbLowpassHz : state.reverbLowpassHz,
+      bassEnabled: typeof opts.bassEnabled === 'boolean' ? opts.bassEnabled : Boolean(state.bassEnabled),
+      bassBoost: typeof opts.bassBoost === 'number' ? opts.bassBoost : state.bassBoost,
+      bassFreqHz: typeof opts.bassFreqHz === 'number' ? opts.bassFreqHz : state.bassFreqHz,
+      bassQ: typeof opts.bassQ === 'number' ? opts.bassQ : state.bassQ,
+      bassCompDb: typeof opts.bassCompDb === 'number' ? opts.bassCompDb : state.bassCompDb,
+      delayEnabled: typeof opts.delayEnabled === 'boolean' ? opts.delayEnabled : Boolean(state.delayEnabled),
+      delayMix: typeof opts.delayMix === 'number' ? opts.delayMix : state.delayMix,
+      delayTimeMs: typeof opts.delayTimeMs === 'number' ? opts.delayTimeMs : state.delayTimeMs,
+      delayFeedback: typeof opts.delayFeedback === 'number' ? opts.delayFeedback : state.delayFeedback,
+      delayFilterHz: typeof opts.delayFilterHz === 'number' ? opts.delayFilterHz : state.delayFilterHz,
+      overdriveEnabled: typeof opts.overdriveEnabled === 'boolean' ? opts.overdriveEnabled : Boolean(state.overdriveEnabled),
+      overdriveMix: typeof opts.overdriveMix === 'number' ? opts.overdriveMix : state.overdriveMix,
+      overdriveToneHz: typeof opts.overdriveToneHz === 'number' ? opts.overdriveToneHz : state.overdriveToneHz,
+      overdriveCompDb: typeof opts.overdriveCompDb === 'number' ? opts.overdriveCompDb : state.overdriveCompDb
+    };
 
+    const bassFilter = ctx.createBiquadFilter();
+    bassFilter.type = 'peaking';
+    bassFilter.frequency.value = current.bassFreqHz;
+    bassFilter.Q.value = current.bassQ;
+    bassFilter.gain.value = 0;
+
+    const bassCompGain = ctx.createGain();
+    const shaperDryGain = ctx.createGain();
+    const preFxBus = ctx.createGain();
     const dryGain = ctx.createGain();
     const outBus = ctx.createGain();
-    let convolver = null;
-    let wetGain = null;
 
-    inputNode.connect(dryGain);
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -6;
+    compressor.knee.value = 12;
+    compressor.ratio.value = 4;
+    compressor.attack.value = 0.005;
+    compressor.release.value = 0.15;
+
+    inputNode.connect(bassFilter);
+    bassFilter.connect(bassCompGain);
+    bassCompGain.connect(shaperDryGain);
+    shaperDryGain.connect(preFxBus);
+    preFxBus.connect(dryGain);
     dryGain.connect(outBus);
+    outBus.connect(compressor);
 
-    /* Desconecta y libera por completo el ConvolverNode y su ganancia húmeda */
+    let driveGain = null;
+    let waveShaper = null;
+    let overdriveTone = null;
+    let overdriveComp = null;
+    let shaperWetGain = null;
+
+    let reverbPreDelay = null;
+    let convolver = null;
+    let reverbHp = null;
+    let reverbLp = null;
+    let reverbWetGain = null;
+    let lastImpulseDecay = 0;
+
+    let delayNode = null;
+    let delayLp = null;
+    let delayFeedback = null;
+    let delayWetGain = null;
+
+    /* Desconecta y libera la rama de overdrive si está apagada */
+    function releaseOverdrive() {
+      if (driveGain) {
+        try {
+          bassCompGain.disconnect(driveGain);
+        } catch (err) {
+          console.warn('BassComp ya desconectado de overdrive:', err);
+        }
+        safeDisconnect(driveGain);
+        driveGain = null;
+      }
+      if (waveShaper) {
+        safeDisconnect(waveShaper);
+        waveShaper.curve = null;
+        waveShaper = null;
+      }
+      safeDisconnect(overdriveTone);
+      safeDisconnect(overdriveComp);
+      safeDisconnect(shaperWetGain);
+      overdriveTone = null;
+      overdriveComp = null;
+      shaperWetGain = null;
+    }
+
+    /* Desconecta y libera la rama de reverberación y sus filtros */
     function releaseConvolver() {
+      if (reverbPreDelay) {
+        try {
+          preFxBus.disconnect(reverbPreDelay);
+        } catch (err) {
+          console.warn('Bus ya desconectado de preDelay:', err);
+        }
+        safeDisconnect(reverbPreDelay);
+        reverbPreDelay = null;
+      }
       if (convolver) {
-        try {
-          inputNode.disconnect(convolver);
-        } catch (err) {
-          console.warn('Input ya desconectado del convolver:', err);
-        }
-        try {
-          convolver.disconnect();
-        } catch (err) {
-          console.warn('Convolver ya desconectado:', err);
-        }
+        safeDisconnect(convolver);
         convolver.buffer = null;
         convolver = null;
       }
-      if (wetGain) {
-        try {
-          wetGain.disconnect();
-        } catch (err) {
-          console.warn('Wet gain ya desconectado:', err);
-        }
-        wetGain = null;
-      }
+      safeDisconnect(reverbHp);
+      safeDisconnect(reverbLp);
+      safeDisconnect(reverbWetGain);
+      reverbHp = null;
+      reverbLp = null;
+      reverbWetGain = null;
+      lastImpulseDecay = 0;
     }
 
-    /* Ajusta mezcla dry/wet instanciando ConvolverNode solo en niveles > 0% */
-    function setReverbMix(mixPercent) {
-      const normalized = Math.max(0, Math.min(1, Number(mixPercent) / 100));
+    /* Desconecta y libera el DelayNode y su lazo de retroalimentación */
+    function releaseDelay() {
+      if (delayNode) {
+        try {
+          preFxBus.disconnect(delayNode);
+        } catch (err) {
+          console.warn('Bus ya desconectado del delay:', err);
+        }
+        safeDisconnect(delayNode);
+        delayNode = null;
+      }
+      safeDisconnect(delayLp);
+      safeDisconnect(delayFeedback);
+      safeDisconnect(delayWetGain);
+      delayLp = null;
+      delayFeedback = null;
+      delayWetGain = null;
+    }
 
-      if (normalized <= 0) {
-        dryGain.gain.value = 1;
-        releaseConvolver();
+    /* Sincroniza Bass Boost con curva gradual, frecuencia, Q efectivo y compensación suavizada */
+    function syncBass(immediate) {
+      const active = current.bassEnabled && current.bassBoost > 0;
+      const norm = active ? Math.max(0, Math.min(1, current.bassBoost / 100)) : 0;
+      const gainDb = norm > 0 ? Math.pow(norm, 0.85) * 9 : 0;
+      applyAudioParam(bassFilter.frequency, Math.max(50, Math.min(180, current.bassFreqHz)), ctx, immediate);
+      applyAudioParam(bassFilter.Q, Math.max(0.4, Math.min(1.4, current.bassQ)), ctx, immediate);
+      applyAudioParam(bassFilter.gain, gainDb, ctx, immediate);
+      const compDb = active ? Math.max(-6, Math.min(0, current.bassCompDb)) * norm : 0;
+      applyAudioParam(bassCompGain.gain, dbToGain(compDb), ctx, immediate);
+    }
+
+    /* Sincroniza Overdrive con suavizado en empuje, tono y compensación */
+    function syncOverdrive(immediate) {
+      const active = current.overdriveEnabled && current.overdriveMix > 0;
+      const norm = active ? Math.max(0, Math.min(1, current.overdriveMix / 100)) : 0;
+
+      if (norm <= 0) {
+        applyAudioParam(shaperDryGain.gain, 1, ctx, immediate);
+        if (shaperWetGain) {
+          applyAudioParam(shaperWetGain.gain, 0, ctx, immediate);
+        }
+        if (immediate) {
+          releaseOverdrive();
+        }
         return;
       }
 
-      dryGain.gain.value = 1 - normalized * 0.35;
+      applyAudioParam(shaperDryGain.gain, 1 - norm * 0.55, ctx, immediate);
 
-      if (!convolver) {
+      if (!waveShaper) {
         try {
-          convolver = ctx.createConvolver();
-          convolver.buffer = getOrCreateReverbImpulse(ctx);
-          wetGain = ctx.createGain();
-          inputNode.connect(convolver);
-          convolver.connect(wetGain);
-          wetGain.connect(outBus);
+          driveGain = ctx.createGain();
+          waveShaper = ctx.createWaveShaper();
+          waveShaper.curve = getOrCreateOverdriveCurve();
+          waveShaper.oversample = '2x';
+          overdriveTone = ctx.createBiquadFilter();
+          overdriveTone.type = 'lowpass';
+          overdriveComp = ctx.createGain();
+          shaperWetGain = ctx.createGain();
+
+          bassCompGain.connect(driveGain);
+          driveGain.connect(waveShaper);
+          waveShaper.connect(overdriveTone);
+          overdriveTone.connect(overdriveComp);
+          overdriveComp.connect(shaperWetGain);
+          shaperWetGain.connect(preFxBus);
         } catch (err) {
-          console.warn('No se pudo inicializar ConvolverNode:', err);
-          releaseConvolver();
-          dryGain.gain.value = 1;
+          console.warn('No se pudo inicializar WaveShaperNode:', err);
+          releaseOverdrive();
+          applyAudioParam(shaperDryGain.gain, 1, ctx, immediate);
           return;
         }
       }
 
-      if (wetGain) {
-        wetGain.gain.value = normalized * 0.75;
-      }
+      applyAudioParam(driveGain.gain, 1 + norm * 2.5, ctx, immediate);
+      applyAudioParam(overdriveTone.frequency, Math.max(2000, Math.min(10000, current.overdriveToneHz)), ctx, immediate);
+      applyAudioParam(overdriveComp.gain, dbToGain(Math.max(-8, Math.min(0, current.overdriveCompDb)) * norm), ctx, immediate);
+      applyAudioParam(shaperWetGain.gain, norm * 0.7, ctx, immediate);
     }
 
-    setReverbMix(initialMix);
+    /* Sincroniza Reverberación con pre-delay, decay y filtro pasa-bajos en rama wet */
+    function syncReverb(immediate) {
+      const active = current.reverbEnabled && current.reverbMix > 0;
+      const norm = active ? Math.max(0, Math.min(1, current.reverbMix / 100)) : 0;
+
+      if (norm <= 0) {
+        applyAudioParam(dryGain.gain, 1, ctx, immediate);
+        if (reverbWetGain) {
+          applyAudioParam(reverbWetGain.gain, 0, ctx, immediate);
+        }
+        if (immediate) {
+          releaseConvolver();
+        }
+        return;
+      }
+
+      applyAudioParam(dryGain.gain, 1 - norm * 0.25, ctx, immediate);
+
+      const safeDecay = Math.max(0.8, Math.min(4.5, Number(current.reverbDecay) || REVERB_IMPULSE_SECONDS));
+      if (!convolver) {
+        try {
+          reverbPreDelay = ctx.createDelay(0.2);
+          convolver = ctx.createConvolver();
+          convolver.buffer = getOrCreateReverbImpulse(ctx, safeDecay);
+          lastImpulseDecay = safeDecay;
+
+          reverbHp = ctx.createBiquadFilter();
+          reverbHp.type = 'highpass';
+          reverbHp.frequency.value = 200;
+
+          reverbLp = ctx.createBiquadFilter();
+          reverbLp.type = 'lowpass';
+
+          reverbWetGain = ctx.createGain();
+
+          preFxBus.connect(reverbPreDelay);
+          reverbPreDelay.connect(convolver);
+          convolver.connect(reverbHp);
+          reverbHp.connect(reverbLp);
+          reverbLp.connect(reverbWetGain);
+          reverbWetGain.connect(outBus);
+        } catch (err) {
+          console.warn('No se pudo inicializar ConvolverNode:', err);
+          releaseConvolver();
+          applyAudioParam(dryGain.gain, 1, ctx, immediate);
+          return;
+        }
+      } else if (Math.abs(safeDecay - lastImpulseDecay) >= 0.05) {
+        convolver.buffer = getOrCreateReverbImpulse(ctx, safeDecay);
+        lastImpulseDecay = safeDecay;
+      }
+
+      applyAudioParam(reverbPreDelay.delayTime, Math.max(0, Math.min(0.08, current.reverbPreDelayMs / 1000)), ctx, immediate);
+      applyAudioParam(reverbLp.frequency, Math.max(2500, Math.min(12000, current.reverbLowpassHz)), ctx, immediate);
+      applyAudioParam(reverbWetGain.gain, norm * 0.75, ctx, immediate);
+    }
+
+    /* Sincroniza Delay con tiempo, feedback suavizado y filtro en lazo */
+    function syncDelay(immediate) {
+      const active = current.delayEnabled && current.delayMix > 0;
+      const norm = active ? Math.max(0, Math.min(1, current.delayMix / 100)) : 0;
+
+      if (norm <= 0) {
+        if (delayWetGain) {
+          applyAudioParam(delayWetGain.gain, 0, ctx, immediate);
+        }
+        if (delayFeedback) {
+          applyAudioParam(delayFeedback.gain, 0, ctx, immediate);
+        }
+        if (immediate) {
+          releaseDelay();
+        }
+        return;
+      }
+
+      if (!delayNode) {
+        try {
+          delayNode = ctx.createDelay(1.0);
+          delayLp = ctx.createBiquadFilter();
+          delayLp.type = 'lowpass';
+          delayFeedback = ctx.createGain();
+          delayWetGain = ctx.createGain();
+
+          preFxBus.connect(delayNode);
+          delayNode.connect(delayLp);
+          delayLp.connect(delayFeedback);
+          delayFeedback.connect(delayNode);
+          delayLp.connect(delayWetGain);
+          delayWetGain.connect(outBus);
+        } catch (err) {
+          console.warn('No se pudo inicializar DelayNode:', err);
+          releaseDelay();
+          return;
+        }
+      }
+
+      applyAudioParam(delayNode.delayTime, Math.max(0.08, Math.min(0.65, current.delayTimeMs / 1000)), ctx, immediate);
+      applyAudioParam(delayLp.frequency, Math.max(1500, Math.min(9000, current.delayFilterHz)), ctx, immediate);
+      applyAudioParam(delayFeedback.gain, Math.max(0, Math.min(0.75, current.delayFeedback / 100)), ctx, immediate);
+      applyAudioParam(delayWetGain.gain, norm * 0.55, ctx, immediate);
+    }
+
+    /* Actualiza uno o varios parámetros de efectos con transición suave */
+    function updateParams(patch, immediate) {
+      if (patch && typeof patch === 'object') {
+        const keys = Object.keys(patch);
+        for (let i = 0; i < keys.length; i += 1) {
+          current[keys[i]] = patch[keys[i]];
+        }
+      }
+      syncBass(immediate);
+      syncOverdrive(immediate);
+      syncReverb(immediate);
+      syncDelay(immediate);
+    }
+
+    updateParams(null, true);
 
     /* Desconecta y libera todos los nodos internos de la cadena de efectos */
     function dispose() {
       releaseConvolver();
+      releaseDelay();
+      releaseOverdrive();
       try {
-        inputNode.disconnect(dryGain);
+        inputNode.disconnect(bassFilter);
       } catch (err) {
-        console.warn('Input ya desconectado de dryGain:', err);
+        console.warn('Input ya desconectado de bassFilter:', err);
       }
-      try {
-        dryGain.disconnect();
-      } catch (err) {
-        console.warn('Dry gain ya desconectado:', err);
-      }
-      try {
-        outBus.disconnect();
-      } catch (err) {
-        console.warn('Out bus ya desconectado:', err);
-      }
+      safeDisconnect(bassFilter);
+      safeDisconnect(bassCompGain);
+      safeDisconnect(shaperDryGain);
+      safeDisconnect(preFxBus);
+      safeDisconnect(dryGain);
+      safeDisconnect(outBus);
+      safeDisconnect(compressor);
     }
 
     return {
-      outputNode: outBus,
-      setReverbMix: setReverbMix,
+      outputNode: compressor,
+      updateParams: updateParams,
       dispose: dispose
     };
   }
@@ -276,6 +605,42 @@
     const timeLabelEl = document.getElementById('playbackTimeLabel');
     const naturalPitchEl = document.getElementById('naturalPitchInfo');
     const reverbValEl = document.getElementById('reverbValue');
+    const bassBoostValEl = document.getElementById('bassBoostValue');
+    const delayValEl = document.getElementById('delayValue');
+    const overdriveValEl = document.getElementById('overdriveValue');
+
+    const cbMap = [
+      { id: 'fxReverbEnabled', val: state.reverbEnabled },
+      { id: 'fxBassEnabled', val: state.bassEnabled },
+      { id: 'fxDelayEnabled', val: state.delayEnabled },
+      { id: 'fxOverdriveEnabled', val: state.overdriveEnabled }
+    ];
+    for (let i = 0; i < cbMap.length; i += 1) {
+      const cb = document.getElementById(cbMap[i].id);
+      if (cb) {
+        cb.checked = Boolean(cbMap[i].val);
+      }
+    }
+
+    const subLabels = [
+      { id: 'reverbDecayValue', text: Number(state.reverbDecay).toFixed(1) + ' s' },
+      { id: 'reverbPreDelayValue', text: Math.round(state.reverbPreDelayMs) + ' ms' },
+      { id: 'reverbLowpassValue', text: Math.round(state.reverbLowpassHz) + ' Hz' },
+      { id: 'bassFreqValue', text: Math.round(state.bassFreqHz) + ' Hz' },
+      { id: 'bassQValue', text: Number(state.bassQ).toFixed(1) },
+      { id: 'bassCompValue', text: Math.round(state.bassCompDb) + ' dB' },
+      { id: 'delayTimeValue', text: Math.round(state.delayTimeMs) + ' ms' },
+      { id: 'delayFeedbackValue', text: Math.round(state.delayFeedback) + '%' },
+      { id: 'delayFilterValue', text: Math.round(state.delayFilterHz) + ' Hz' },
+      { id: 'overdriveToneValue', text: Math.round(state.overdriveToneHz) + ' Hz' },
+      { id: 'overdriveCompValue', text: Math.round(state.overdriveCompDb) + ' dB' }
+    ];
+    for (let i = 0; i < subLabels.length; i += 1) {
+      const el = document.getElementById(subLabels[i].id);
+      if (el) {
+        el.textContent = subLabels[i].text;
+      }
+    }
 
     if (rateValueEl) {
       rateValueEl.textContent = state.playbackRate.toFixed(2) + 'x';
@@ -293,6 +658,15 @@
     }
     if (reverbValEl) {
       reverbValEl.textContent = state.reverbMix <= 0 ? '0% (Apagada)' : Math.round(state.reverbMix) + '%';
+    }
+    if (bassBoostValEl) {
+      bassBoostValEl.textContent = state.bassBoost <= 0 ? '0% (Apagado)' : Math.round(state.bassBoost) + '%';
+    }
+    if (delayValEl) {
+      delayValEl.textContent = state.delayMix <= 0 ? '0% (Apagado)' : Math.round(state.delayMix) + '%';
+    }
+    if (overdriveValEl) {
+      overdriveValEl.textContent = state.overdriveMix <= 0 ? '0% (Apagado)' : Math.round(state.overdriveMix) + '%';
     }
 
     const origDur = state.audioBuffer ? state.audioBuffer.duration : 0;
@@ -428,9 +802,7 @@
       source.buffer = state.audioBuffer;
       source.playbackRate.value = state.playbackRate;
 
-      const effects = connectAudioEffects(ctx, source, {
-        reverbMix: state.reverbMix
-      });
+      const effects = connectAudioEffects(ctx, source, state);
 
       const gain = ctx.createGain();
       gain.gain.value = getEffectiveGain();
@@ -546,34 +918,152 @@
     updateAudioUi();
   }
 
-  /* Actualiza la mezcla dry/wet de reverberación suave en vivo */
-  function setReverbMix(val) {
+  /* Actualiza un parámetro de efecto en el estado y lo suaviza en la cadena activa */
+  function syncActiveChainPatch(patch) {
+    if (activeEffectsChain && typeof activeEffectsChain.updateParams === 'function') {
+      activeEffectsChain.updateParams(patch, false);
+    }
+    updateAudioUi();
+  }
+
+  /* Actualiza un efecto avanzado de audio en estado y cadena en vivo */
+  function updateEffectValue(stateProp, val) {
     const state = window.NC.state;
     const clamped = Math.min(100, Math.max(0, Number(val)));
     if (!Number.isFinite(clamped)) {
       return;
     }
-    state.reverbMix = Math.round(clamped);
-    if (activeEffectsChain) {
-      activeEffectsChain.setReverbMix(state.reverbMix);
-    }
-    updateAudioUi();
+    state[stateProp] = Math.round(clamped);
+    const patch = {};
+    patch[stateProp] = state[stateProp];
+    syncActiveChainPatch(patch);
   }
 
-  /* Restaura la reverberación al valor apagado por defecto (0%) */
-  function resetAdvancedControls() {
+  /* Activa o desactiva un efecto por checkbox manteniendo sus valores */
+  function setEffectEnabled(effectKey, enabled) {
+    const state = window.NC.state;
+    const map = {
+      reverb: 'reverbEnabled',
+      bass: 'bassEnabled',
+      delay: 'delayEnabled',
+      overdrive: 'overdriveEnabled'
+    };
+    const prop = map[effectKey];
+    if (!prop) {
+      return;
+    }
+    state[prop] = Boolean(enabled);
+    const patch = {};
+    patch[prop] = state[prop];
+    syncActiveChainPatch(patch);
+  }
+
+  /* Actualiza un subcontrol DSP numérico dentro de los rangos seguros */
+  function setEffectParam(paramKey, rawValue) {
+    const state = window.NC.state;
+    const limits = {
+      reverbDecay: [0.8, 4.5],
+      reverbPreDelayMs: [0, 80],
+      reverbLowpassHz: [2500, 12000],
+      bassFreqHz: [50, 180],
+      bassQ: [0.4, 1.4],
+      bassCompDb: [-6, 0],
+      delayTimeMs: [80, 650],
+      delayFeedback: [0, 75],
+      delayFilterHz: [1500, 9000],
+      overdriveToneHz: [2000, 10000],
+      overdriveCompDb: [-8, 0]
+    };
+    const range = limits[paramKey];
+    const num = Number(rawValue);
+    if (!range || !Number.isFinite(num)) {
+      return;
+    }
+    const clamped = Math.min(range[1], Math.max(range[0], num));
+    state[paramKey] = clamped;
+    const patch = {};
+    patch[paramKey] = clamped;
+    syncActiveChainPatch(patch);
+  }
+
+  /* Actualiza la mezcla dry/wet de reverberación suave en vivo */
+  function setReverbMix(val) {
+    updateEffectValue('reverbMix', val);
+  }
+
+  /* Actualiza el nivel de Bass Boost en vivo */
+  function setBassBoost(val) {
+    updateEffectValue('bassBoost', val);
+  }
+
+  /* Actualiza la mezcla de Delay en vivo */
+  function setDelayMix(val) {
+    updateEffectValue('delayMix', val);
+  }
+
+  /* Actualiza la mezcla de Overdrive en vivo */
+  function setOverdriveMix(val) {
+    updateEffectValue('overdriveMix', val);
+  }
+
+  /* Restaura un efecto individual y sus subcontroles DSP a sus valores por defecto */
+  function resetSingleEffect(winId) {
     const state = window.NC.state;
     const ui = window.NC.ui;
-    state.reverbMix = 0;
+    const presets = {
+      'fx-reverb': {
+        ctrl: 'reverbController',
+        defaults: { reverbEnabled: false, reverbMix: 0, reverbDecay: 2.4, reverbPreDelayMs: 15, reverbLowpassHz: 7000 },
+        sliders: { reverbDecaySlider: 2.4, reverbPreDelaySlider: 15, reverbLowpassSlider: 7000 }
+      },
+      'fx-bass': {
+        ctrl: 'bassBoostController',
+        defaults: { bassEnabled: false, bassBoost: 0, bassFreqHz: 100, bassQ: 0.7, bassCompDb: -2 },
+        sliders: { bassFreqSlider: 100, bassQSlider: 0.7, bassCompSlider: -2 }
+      },
+      'fx-delay': {
+        ctrl: 'delayController',
+        defaults: { delayEnabled: false, delayMix: 0, delayTimeMs: 280, delayFeedback: 35, delayFilterHz: 4500 },
+        sliders: { delayTimeSlider: 280, delayFeedbackSlider: 35, delayFilterSlider: 4500 }
+      },
+      'fx-overdrive': {
+        ctrl: 'overdriveController',
+        defaults: { overdriveEnabled: false, overdriveMix: 0, overdriveToneHz: 5500, overdriveCompDb: -2 },
+        sliders: { overdriveToneSlider: 5500, overdriveCompSlider: -2 }
+      }
+    };
 
-    if (ui.reverbController) {
-      ui.reverbController.syncValue(0);
+    const preset = presets[winId];
+    if (!preset) {
+      return;
     }
-    if (activeEffectsChain) {
-      activeEffectsChain.setReverbMix(0);
+    const defKeys = Object.keys(preset.defaults);
+    for (let i = 0; i < defKeys.length; i += 1) {
+      state[defKeys[i]] = preset.defaults[defKeys[i]];
     }
-    updateAudioUi();
-    ui.setStatus('Dejamos el eco suave apagado como al principio :D', false);
+    const sliderIds = Object.keys(preset.sliders);
+    for (let i = 0; i < sliderIds.length; i += 1) {
+      const el = document.getElementById(sliderIds[i]);
+      if (el) {
+        el.value = String(preset.sliders[sliderIds[i]]);
+        if (typeof ui.syncSliderFill === 'function') {
+          ui.syncSliderFill(el, 'precision');
+        }
+      }
+    }
+    if (ui[preset.ctrl]) {
+      ui[preset.ctrl].syncValue(0);
+    }
+    syncActiveChainPatch(preset.defaults);
+    ui.setStatus('Efecto restaurado a sus valores iniciales :D', false);
+  }
+
+  /* Restaura todos los efectos avanzados de audio a 0% */
+  function resetAdvancedControls() {
+    const ids = ['fx-reverb', 'fx-bass', 'fx-delay', 'fx-overdrive'];
+    for (let i = 0; i < ids.length; i += 1) {
+      resetSingleEffect(ids[i]);
+    }
   }
 
   /* Cede el hilo de UI para actualizar el progreso y detectar cancelación */
@@ -626,8 +1116,9 @@
       const rate = state.playbackRate;
       const channels = Math.min(2, Math.max(1, sourceBuffer.numberOfChannels));
       const sampleRate = sourceBuffer.sampleRate;
-      const useReverb = state.reverbMix > 0;
-      const tailFrames = useReverb ? Math.ceil(sampleRate * REVERB_IMPULSE_SECONDS) : 0;
+      const useEffects = hasAnyAudioEffect(state);
+      const tailSeconds = useEffects ? computeExportTailSeconds(state) : 0;
+      const tailFrames = tailSeconds > 0 ? Math.ceil(sampleRate * tailSeconds) : 0;
       const outFrames = Math.max(1, Math.ceil(sourceBuffer.length / rate) + tailFrames);
       const totalByteLength = 44 + outFrames * channels * 2;
 
@@ -645,10 +1136,8 @@
       offlineSource.buffer = sourceBuffer;
       offlineSource.playbackRate.value = rate;
 
-      if (useReverb) {
-        offlineEffects = connectAudioEffects(offlineCtx, offlineSource, {
-          reverbMix: state.reverbMix
-        });
+      if (useEffects) {
+        offlineEffects = connectAudioEffects(offlineCtx, offlineSource, state);
         offlineEffects.outputNode.connect(offlineCtx.destination);
       } else {
         offlineSource.connect(offlineCtx.destination);
@@ -659,7 +1148,7 @@
       ui.updateModal(
         'Paso 2/3: Aplicando el toque Nightcore...',
         25,
-        'Acelerando tu temazo a ' + rate.toFixed(2) + 'x' + (useReverb ? ' con ese toquecito de eco suave' : '') + ' :3'
+        'Acelerando tu temazo a ' + rate.toFixed(2) + 'x' + (useEffects ? ' con tus efectos de audio' : '') + ' :3'
       );
       await yieldToBrowser();
       if (cancelled) {
@@ -768,6 +1257,7 @@
     ensureAudioContext: ensureAudioContext,
     validateAndDecodeAudioFile: validateAndDecodeAudioFile,
     connectAudioEffects: connectAudioEffects,
+    hasAnyAudioEffect: hasAnyAudioEffect,
     loadAudioFile: loadAudioFile,
     restoreSuggestedWavName: restoreSuggestedWavName,
     play: play,
@@ -777,6 +1267,12 @@
     setVolume: setVolume,
     toggleMute: toggleMute,
     setReverbMix: setReverbMix,
+    setBassBoost: setBassBoost,
+    setDelayMix: setDelayMix,
+    setOverdriveMix: setOverdriveMix,
+    setEffectEnabled: setEffectEnabled,
+    setEffectParam: setEffectParam,
+    resetSingleEffect: resetSingleEffect,
     resetAdvancedControls: resetAdvancedControls,
     exportWav: exportWav,
     updateAudioUi: updateAudioUi
