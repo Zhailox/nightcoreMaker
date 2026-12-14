@@ -622,10 +622,14 @@
       btn.setAttribute('role', 'menuitem');
       btn.setAttribute('data-open-engine', eng.id);
 
+      const plaque = document.createElement('span');
+      plaque.className = 'w2k-icon-plaque';
+
       const icon = document.createElement('img');
       icon.className = 'w2k-item-icon';
       icon.src = eng.icon;
       icon.alt = '';
+      plaque.appendChild(icon);
 
       const label = document.createElement('span');
       label.className = 'w2k-item-label';
@@ -635,7 +639,7 @@
       status.className = 'w2k-item-status';
       status.textContent = '';
 
-      btn.appendChild(icon);
+      btn.appendChild(plaque);
       btn.appendChild(label);
       btn.appendChild(status);
       li.appendChild(btn);

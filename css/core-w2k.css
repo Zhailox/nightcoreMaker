@@ -49,7 +49,7 @@
   border-left-color: var(--c-purple-abyss);
   border-right-color: var(--c-lilac-light);
   border-bottom-color: var(--c-lilac-light);
-  box-shadow: inset 2px 2px 0 var(--c-lilac-shadow), 0 0 0 1px var(--c-mint-bright);
+  box-shadow: inset 2px 2px 0 var(--c-lilac-shadow);
 }
 
 /* Icono chibi de 24x24 dentro del botón Inicio */
@@ -327,13 +327,27 @@ button:disabled {
   cursor: not-allowed;
 }
 
+/* Placa clara suave para resaltar los iconos .ico en barra, menú y títulos */
+.w2k-icon-plaque {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  background: var(--c-lilac-light);
+  border: 1px solid var(--c-lilac-shadow);
+  box-shadow: inset 1px 1px 0 #ffffff;
+  flex: 0 0 auto;
+}
+
 /* Estructura interna con icono en botones de ventanas abiertas */
 .w2k-task-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   max-width: 210px;
-  padding: 4px 10px 4px 7px;
+  padding: 3px 10px 3px 5px;
+  background: var(--c-lilac-pastel);
+  color: var(--c-purple-abyss);
 }
 
 /* Icono de 16x16 en cada botón de la barra de tareas */
@@ -341,41 +355,40 @@ button:disabled {
   width: 16px;
   height: 16px;
   flex: 0 0 16px;
+  display: block;
   object-fit: contain;
 }
 
-/* Botón del dispatcher cuando su ventana tiene el foco activo */
+/* Botón del dispatcher enfocado: mismo fondo base con relieve hundido/presionado */
 .w2k-task-btn.is-focused,
 .w2k-task-btn[aria-pressed="true"] {
   font-weight: bold;
-  background: linear-gradient(180deg, #ffffff 0%, var(--c-lilac-light) 100%);
+  background: var(--c-lilac-pastel);
+  color: var(--c-purple-abyss);
   border-top-color: var(--c-purple-abyss);
   border-left-color: var(--c-purple-abyss);
   border-right-color: var(--c-lilac-light);
   border-bottom-color: var(--c-lilac-light);
-  box-shadow: inset 2px 2px 0 var(--c-lilac-shadow), 0 0 0 1px var(--c-mint-bright);
+  box-shadow: inset 2px 2px 0 var(--c-lilac-shadow);
+  transform: translate(1px, 1px);
 }
 
-/* Botón del dispatcher cuando la ventana está abierta en segundo plano */
+/* Botón del dispatcher abierto en segundo plano: relieve saliente clásico */
 .w2k-task-btn.is-open {
   background: var(--c-lilac-pastel);
   color: var(--c-purple-abyss);
 }
 
-/* Botón del dispatcher rediseñado para distinguir con claridad ventanas minimizadas */
+/* Botón del dispatcher minimizado: mismo fondo base con relieve rebajado/atenuado */
 .w2k-task-btn.is-minimized {
-  color: var(--c-lilac-light);
-  background: var(--c-purple-panel);
-  border-top: 2px solid var(--c-purple-abyss);
-  border-left: 2px solid var(--c-purple-abyss);
-  border-right: 2px solid var(--c-lilac-shadow);
-  border-bottom: 2px solid var(--c-mint-dark);
-  box-shadow: inset 1px 1px 0 var(--c-purple-abyss);
-}
-
-/* Sutil atenuación del icono solo en ventanas minimizadas */
-.w2k-task-btn.is-minimized .w2k-task-icon {
-  opacity: 0.85;
+  background: var(--c-lilac-pastel);
+  color: var(--c-purple-panel);
+  border-top-color: var(--c-lilac-light);
+  border-left-color: var(--c-lilac-light);
+  border-right-color: var(--c-lilac-shadow);
+  border-bottom-color: var(--c-lilac-shadow);
+  box-shadow: inset -1px -1px 0 var(--c-lilac-shadow);
+  opacity: 0.78;
 }
 
 /* Fila superior de activación y reseteo dentro de cada ventana FX */
@@ -400,11 +413,6 @@ button:disabled {
   gap: 6px;
   font-weight: bold;
   cursor: pointer;
-}
-
-/* Botones de tareas de efectos en el dispatcher */
-.w2k-task-btn.is-fx {
-  border-top-color: var(--c-mint-soft);
 }
 
 /* Área de escritorio donde flotan las ventanas, creciendo para empujar el footer al fondo */
