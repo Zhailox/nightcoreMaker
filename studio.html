@@ -284,26 +284,27 @@
         <fieldset>
           <legend>2. Pista de audio para el video</legend>
           <div>
-            <label>
-              <input type="radio" name="videoAudioSource" value="reuse" checked>
-              Reutilizar audio cargado en Pestaña 1
+            <label id="videoSourceReuseLabel">
+              <input type="radio" id="videoSourceReuseRadio" name="videoAudioSource" value="reuse" checked>
+              <span id="videoSourceReuseText">Usar motor activo (Nightcore.exe)</span>
             </label>
-            <label>
-              <input type="radio" name="videoAudioSource" value="custom">
-              Subir otro audio solo para el video
+            <label id="videoSourceCustomLabel">
+              <input type="radio" id="videoSourceCustomRadio" name="videoAudioSource" value="custom">
+              Subir audio propio para el video
             </label>
           </div>
-          <div>
-            <label>
+          <div id="videoUseEngineFxRow">
+            <label id="videoUseEngineFxLabel">
               <input type="checkbox" id="videoUseTab1Rate" checked>
-              Aplicar velocidad y efectos Nightcore de Pestaña 1 (si reutilizas audio)
+              <span id="videoUseEngineFxText">Aplicar velocidad, modo y efectos FX del motor activo</span>
             </label>
           </div>
+          <p id="videoEngineLockHint" class="w2k-lock-notice" hidden>No hay ningún motor de audio abierto. Abre uno desde Inicio -&gt; Audio -&gt; Programas para usarlo aquí, o sube un archivo de audio.</p>
           <div id="videoCustomAudioRow" hidden>
             <label for="videoAudioInput">Subir audio para video (MP3, WAV, OGG):</label>
             <input type="file" id="videoAudioInput" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg">
           </div>
-          <p>Audio del video: <strong id="videoAudioInfo">Usando el de Pestaña 1 (ninguno cargado todavía)</strong></p>
+          <p>Audio del video: <strong id="videoAudioInfo">Referenciando Nightcore.exe (ninguno cargado todavía)</strong></p>
         </fieldset>
 
         <fieldset>

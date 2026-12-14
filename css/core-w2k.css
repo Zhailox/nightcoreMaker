@@ -862,6 +862,243 @@ dialog.w2k-modal::backdrop {
   accent-color: var(--c-mint-bright);
 }
 
+/* Opciones deshabilitadas de referencia de motor en Video.exe */
+.w2k-disabled-option {
+  color: var(--c-lilac-shadow);
+  cursor: not-allowed;
+}
+
+/* Aviso hundido cuando no hay ningún motor de audio abierto para referenciar en Video.exe */
+.w2k-lock-notice {
+  margin: 0;
+  padding: 5px 8px;
+  font-size: 11px;
+  color: var(--c-purple-dark);
+  background: var(--c-lilac-light);
+  border-top: 1px solid var(--c-lilac-shadow);
+  border-left: 1px solid var(--c-lilac-shadow);
+  border-right: 1px solid #ffffff;
+  border-bottom: 1px solid #ffffff;
+}
+
+/* Tema exclusivo en negro y escala de grises solo para la ventana de Slowed + Reverb */
+.w2k-window.is-theme-mono {
+  background: #1a1a1a;
+  color: #e6e6e6;
+  border-top-color: #555555;
+  border-left-color: #555555;
+  border-right-color: #050505;
+  border-bottom-color: #050505;
+  box-shadow:
+    inset 1px 1px 0 #757575,
+    inset -1px -1px 0 #0d0d0d,
+    5px 5px 0 #000000;
+}
+
+/* Barra de título inactiva en escala de grises dentro de Slowed + Reverb */
+.w2k-window.is-theme-mono .w2k-titlebar {
+  background: linear-gradient(90deg, #1f1f1f 0%, #3a3a3a 100%);
+  color: #bdbdbd;
+  border-bottom: 1px solid #4a4a4a;
+}
+
+/* Barra de título enfocada en negro y grises dentro de Slowed + Reverb */
+.w2k-window.is-theme-mono.is-focused .w2k-titlebar {
+  background: linear-gradient(90deg, #080808 0%, #262626 58%, #4d4d4d 100%);
+  color: #ffffff;
+  border-bottom: 1px solid #8a8a8a;
+}
+
+/* Placa e icono de barra de título en escala de grises dentro de Slowed + Reverb */
+.w2k-window.is-theme-mono .w2k-icon-plaque {
+  background: #d8d8d8;
+  border-color: #555555;
+  box-shadow: inset 1px 1px 0 #ffffff;
+}
+
+/* Desaturación limpia del icono dentro de la ventana Slowed + Reverb */
+.w2k-window.is-theme-mono .w2k-titlebar-icon {
+  filter: grayscale(1);
+}
+
+/* Encabezado interno en gris claro sobre fondo oscuro en Slowed + Reverb */
+.w2k-window.is-theme-mono .w2k-window-body > h2 {
+  color: #f2f2f2;
+  border-bottom-color: #444444;
+}
+
+/* Marcos fieldset oscuros grabados en escala de grises para Slowed + Reverb */
+.w2k-window.is-theme-mono .w2k-window-body fieldset {
+  background: #111111;
+  color: #dcdcdc;
+  border: 2px groove #4d4d4d;
+}
+
+/* Leyendas y textos destacados en blanco/gris claro dentro de Slowed + Reverb */
+.w2k-window.is-theme-mono .w2k-window-body legend,
+.w2k-window.is-theme-mono .w2k-window-body strong {
+  color: #f5f5f5;
+}
+
+/* Botones biselados en gris carbón dentro de Slowed + Reverb */
+.w2k-window.is-theme-mono button,
+.w2k-window.is-theme-mono .w2k-btn {
+  color: #f0f0f0;
+  background: #2b2b2b;
+  border-top-color: #6b6b6b;
+  border-left-color: #6b6b6b;
+  border-right-color: #080808;
+  border-bottom-color: #080808;
+  box-shadow: inset -1px -1px 0 #171717, inset 1px 1px 0 #858585;
+}
+
+/* Realce sutil al pasar el cursor sobre botones de Slowed + Reverb */
+.w2k-window.is-theme-mono button:hover:not(:disabled),
+.w2k-window.is-theme-mono .w2k-btn:hover:not(:disabled) {
+  background: #383838;
+}
+
+/* Estado presionado en escala de grises para botones de Slowed + Reverb */
+.w2k-window.is-theme-mono button:active:not(:disabled),
+.w2k-window.is-theme-mono .w2k-btn:active:not(:disabled) {
+  border-top-color: #080808;
+  border-left-color: #080808;
+  border-right-color: #6b6b6b;
+  border-bottom-color: #6b6b6b;
+  box-shadow: inset 1px 1px 0 #141414;
+}
+
+/* Botones deshabilitados en gris apagado dentro de Slowed + Reverb */
+.w2k-window.is-theme-mono button:disabled {
+  color: #737373;
+  background: #202020;
+}
+
+/* Campos de texto y selectores de archivo en negro hundido dentro de Slowed + Reverb */
+.w2k-window.is-theme-mono input[type="text"],
+.w2k-window.is-theme-mono select,
+.w2k-window.is-theme-mono input[type="file"] {
+  color: #f0f0f0;
+  background-color: #0a0a0a;
+  border-top-color: #030303;
+  border-left-color: #030303;
+  border-right-color: #575757;
+  border-bottom-color: #575757;
+  box-shadow: inset 1px 1px 0 #000000;
+}
+
+/* Botón interno del input file en gris carbón dentro de Slowed + Reverb */
+.w2k-window.is-theme-mono input[type="file"]::file-selector-button {
+  color: #f0f0f0;
+  background-color: #2b2b2b;
+  border-top-color: #6b6b6b;
+  border-left-color: #6b6b6b;
+  border-right-color: #080808;
+  border-bottom-color: #080808;
+  box-shadow: inset -1px -1px 0 #171717, inset 1px 1px 0 #858585;
+}
+
+/* Realce en gris al pasar por encima del selector de archivo en Slowed + Reverb */
+.w2k-window.is-theme-mono input[type="file"]:hover:not(:disabled) {
+  border-top-color: #808080;
+  border-left-color: #808080;
+}
+
+/* Realce del botón interno de archivo en Slowed + Reverb */
+.w2k-window.is-theme-mono input[type="file"]::file-selector-button:hover {
+  background-color: #383838;
+}
+
+/* Foco accesible monocromático sin verde menta dentro de Slowed + Reverb */
+.w2k-window.is-theme-mono input[type="text"]:focus,
+.w2k-window.is-theme-mono select:focus,
+.w2k-window.is-theme-mono input[type="file"]:focus,
+.w2k-window.is-theme-mono input[type="range"]:focus-visible,
+.w2k-window.is-theme-mono button:focus-visible {
+  outline: 2px solid #d4d4d4;
+}
+
+/* Canaleta VLC en negro y relleno gris claro dentro de Slowed + Reverb */
+.w2k-window.is-theme-mono input[type="range"]::-webkit-slider-runnable-track {
+  border-top-color: #040404;
+  border-left-color: #040404;
+  border-right-color: #5e5e5e;
+  border-bottom-color: #5e5e5e;
+  background:
+    linear-gradient(90deg, #e0e0e0 0%, #7a7a7a 100%) 0 0 / var(--vlc-fill, 0%) 100% no-repeat,
+    #0a0a0a;
+}
+
+/* Marcas discretas VLC en escala de grises para modo Pasos dentro de Slowed + Reverb */
+.w2k-window.is-theme-mono input[type="range"][data-slider-mode="steps"]::-webkit-slider-runnable-track {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0,
+      transparent 18px,
+      rgba(255, 255, 255, 0.25) 18px,
+      rgba(255, 255, 255, 0.25) 20px
+    ),
+    linear-gradient(90deg, #e0e0e0 0%, #7a7a7a 100%) 0 0 / var(--vlc-fill, 0%) 100% no-repeat,
+    #0a0a0a;
+}
+
+/* Borde gris claro en modo Precisión para sliders dentro de Slowed + Reverb */
+.w2k-window.is-theme-mono input[type="range"][data-slider-mode="precision"]::-webkit-slider-runnable-track {
+  box-shadow: 0 0 0 1px #cfcfcf;
+}
+
+/* Deslizador metálico en escala de grises dentro de Slowed + Reverb */
+.w2k-window.is-theme-mono input[type="range"]::-webkit-slider-thumb {
+  background: linear-gradient(
+    90deg,
+    #eeeeee 0%,
+    #bdbdbd 38%,
+    #575757 48%,
+    #e6e6e6 56%,
+    #b5b5b5 100%
+  );
+  border-top-color: #ffffff;
+  border-left-color: #ffffff;
+  border-right-color: #050505;
+  border-bottom-color: #050505;
+  box-shadow: 1px 1px 0 #000000;
+}
+
+/* Canaleta Firefox en negro dentro de Slowed + Reverb */
+.w2k-window.is-theme-mono input[type="range"]::-moz-range-track {
+  border-top-color: #040404;
+  border-left-color: #040404;
+  border-right-color: #5e5e5e;
+  border-bottom-color: #5e5e5e;
+  background: #0a0a0a;
+}
+
+/* Progreso Firefox en escala de grises dentro de Slowed + Reverb */
+.w2k-window.is-theme-mono input[type="range"]::-moz-range-progress {
+  background: linear-gradient(90deg, #e0e0e0 0%, #7a7a7a 100%);
+}
+
+/* Deslizador Firefox en escala de grises dentro de Slowed + Reverb */
+.w2k-window.is-theme-mono input[type="range"]::-moz-range-thumb {
+  background: #c4c4c4;
+  border-top-color: #ffffff;
+  border-left-color: #ffffff;
+  border-right-color: #050505;
+  border-bottom-color: #050505;
+}
+
+/* Tirador de esquina en escala de grises dentro de Slowed + Reverb */
+.w2k-window.is-theme-mono .w2k-resize-grip {
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent 0,
+    transparent 3px,
+    #6e6e6e 3px,
+    #6e6e6e 5px
+  );
+}
+
 /* Pie de página clásico sobrio pegado al fondo y por debajo de la chibi */
 .portal-footer {
   position: relative;

@@ -32,17 +32,31 @@
     return cleaned !== '' ? cleaned : fallback;
   }
 
-  /* Construye el nombre sugerido según el modo activo limpiando prefijos y caracteres raros */
+  /* Construye el nombre sugerido según el motor activo limpiando prefijos registrados */
   function buildNightcoreOutputName(rawTrackFileName, audioMode) {
     const mode = audioMode || (window.NC.state && window.NC.state.audioMode) || 'nightcore';
-    const prefix = mode === 'slowed_reverb' ? 'slowed + reverb - ' : 'nightcore - ';
+    const engine = typeof window.NC.getAudioEngineById === 'function'
+      ? window.NC.getAudioEngineById(mode)
+      : null;
+    const prefix = (engine && engine.outputPrefix) ? engine.outputPrefix : 'nightcore - ';
     const fallback = prefix + 'mi cancion';
 
     if (typeof rawTrackFileName !== 'string' || rawTrackFileName.trim() === '') {
       return fallback;
     }
     const withoutExt = rawTrackFileName.replace(/\.[^/.]+$/, '');
-    const prefixRegex = new RegExp('^(?:nightcore|slowed\\s*\\+?\\s*reverb)\\s*-\\s*', 'i');
+    const engines = window.NC.AUDIO_ENGINES || [];
+    const tokens = ['nightcore', 'slowed\\s*\\+?\\s*reverb'];
+    for (let i = 0; i < engines.length; i += 1) {
+      const rawPrefix = (engines[i].outputPrefix || '').replace(/\s*-\s*$/, '').trim();
+      if (rawPrefix) {
+        const escaped = rawPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+        if (tokens.indexOf(escaped) === -1) {
+          tokens.push(escaped);
+        }
+      }
+    }
+    const prefixRegex = new RegExp('^(?:' + tokens.join('|') + ')\\s*-\\s*', 'i');
     const cleanTitle = withoutExt
       .replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ')
       .replace(/\s+/g, ' ')
@@ -834,6 +848,10 @@
         : '';
     }
 
+    if (window.NC.video && typeof window.NC.video.syncEngineReferenceUi === 'function') {
+      window.NC.video.syncEngineReferenceUi();
+    }
+
     scheduleWorkspaceSync();
   }
 
@@ -880,18 +898,24 @@
     focusWindow(winId);
   }
 
-  /* Sincroniza icono, título y encabezado del motor de audio activo */
+  /* Sincroniza icono, título, encabezado y tema visual exclusivo del motor de audio activo */
   function applyAudioEngineHeader(engineMeta) {
     if (!engineMeta) {
       return;
     }
     WINDOW_MAP.audio.label = engineMeta.title;
+    const audioWinEl = getWindowElement('audio');
     const titleIcon = document.getElementById('audioWinTitleIcon');
     const titleText = document.getElementById('audioWinTitleText');
     const taskIcon = document.getElementById('taskAudioIcon');
     const taskLabel = document.getElementById('taskAudioLabel');
     const headingEl = document.getElementById('audioWinHeading');
 
+    if (audioWinEl) {
+      const isMono = engineMeta.theme === 'mono';
+      audioWinEl.classList.toggle('is-theme-mono', isMono);
+      audioWinEl.setAttribute('data-engine-theme', engineMeta.theme || 'default');
+    }
     if (titleIcon) {
       titleIcon.src = engineMeta.icon;
     }
@@ -1408,14 +1432,17 @@
     }
   }
 
-  /* Actualiza los botones de presets rápidos de velocidad según el modo de audio */
+  /* Actualiza los botones de presets rápidos según el registro del motor de audio */
   function renderRatePresets(mode) {
     const container = document.getElementById('ratePresetButtons');
     if (!container) {
       return;
     }
-    const rates = mode === 'slowed_reverb'
-      ? ['0.90', '0.85', '0.80', '0.75']
+    const engine = typeof window.NC.getAudioEngineById === 'function'
+      ? window.NC.getAudioEngineById(mode)
+      : null;
+    const rates = (engine && Array.isArray(engine.presets) && engine.presets.length > 0)
+      ? engine.presets
       : ['1.05', '1.10', '1.20', '1.25', '1.30', '1.40'];
     container.textContent = '';
     for (let i = 0; i < rates.length; i += 1) {
@@ -2071,11 +2098,13 @@
     const sourceRadios = document.querySelectorAll('input[name="videoAudioSource"]');
     for (let i = 0; i < sourceRadios.length; i += 1) {
       sourceRadios[i].addEventListener('change', function (ev) {
+        if (ev.target.disabled) {
+          return;
+        }
         state.videoAudioMode = ev.target.value;
-        document.getElementById('videoCustomAudioRow').hidden = state.videoAudioMode !== 'custom';
-        if (window.NC.video) {
-          window.NC.video.refreshAudioSummary();
-          window.NC.video.syncSuggestedVideoName(false);
+        state.videoForcedCustomByLock = false;
+        if (window.NC.video && typeof window.NC.video.syncEngineReferenceUi === 'function') {
+          window.NC.video.syncEngineReferenceUi();
         }
       });
     }
@@ -2143,8 +2172,8 @@
 
     document.getElementById('videoUseTab1Rate').addEventListener('change', function (ev) {
       state.videoUseTab1Rate = ev.target.checked;
-      if (window.NC.video) {
-        window.NC.video.refreshAudioSummary();
+      if (window.NC.video && typeof window.NC.video.syncEngineReferenceUi === 'function') {
+        window.NC.video.syncEngineReferenceUi();
       }
     });
 
@@ -2204,6 +2233,9 @@
     if (window.NC.video && typeof window.NC.video.detectHardwareQuality === 'function') {
       window.NC.video.detectHardwareQuality();
       window.NC.video.initSupportedVideoFormats();
+      if (typeof window.NC.video.syncEngineReferenceUi === 'function') {
+        window.NC.video.syncEngineReferenceUi();
+      }
       window.NC.video.drawFrame();
     }
     if (window.NC.audio && typeof window.NC.audio.updateAudioUi === 'function') {

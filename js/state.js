@@ -7,18 +7,66 @@ window.NC.AUDIO_ENGINES = [
     title: 'Nightcore.exe',
     menuLabel: 'Nightcore.exe',
     waveWord: 'Nightcore',
+    durationLabel: 'Duración estimada Nightcore:',
     icon: 'assets/retro/nightcore.ico',
-    audioMode: 'nightcore'
+    audioMode: 'nightcore',
+    outputPrefix: 'nightcore - ',
+    rateBounds: [1.0, 1.5],
+    defaultRate: 1.0,
+    presets: ['1.05', '1.10', '1.20', '1.25', '1.30', '1.40'],
+    theme: 'default',
+    defaultFx: null,
+    statusMsg: 'Modo Nightcore clásico activado :D'
   },
   {
     id: 'slowed_reverb',
     title: 'Slowed + Reverb',
     menuLabel: 'Slowed + Reverb',
     waveWord: 'Slowed + Reverb',
+    durationLabel: 'Duración estimada Slowed:',
     icon: 'assets/retro/slow+reverb.ico',
-    audioMode: 'slowed_reverb'
+    audioMode: 'slowed_reverb',
+    outputPrefix: 'slowed + reverb - ',
+    rateBounds: [0.65, 1.0],
+    defaultRate: 0.85,
+    presets: ['0.90', '0.85', '0.80', '0.75'],
+    theme: 'mono',
+    defaultFx: {
+      reverbEnabled: true,
+      reverbMix: 40,
+      reverbDecay: 2.8,
+      reverbPreDelayMs: 20,
+      reverbLowpassHz: 6000
+    },
+    statusMsg: 'Modo Slowed + Reverb activado con eco limpio :D'
   }
 ];
+
+/* Busca un motor de audio registrado por su ID o modo, con respaldo al primero */
+window.NC.getAudioEngineById = function (engineIdOrMode) {
+  const list = window.NC.AUDIO_ENGINES || [];
+  for (let i = 0; i < list.length; i += 1) {
+    if (list[i].id === engineIdOrMode || list[i].audioMode === engineIdOrMode) {
+      return list[i];
+    }
+  }
+  return list[0] || null;
+};
+
+/* Registra un nuevo motor de audio en el catálogo escalable evitando IDs duplicados */
+window.NC.registerAudioEngine = function (engineDef) {
+  if (!engineDef || typeof engineDef.id !== 'string' || !engineDef.id) {
+    return false;
+  }
+  const list = window.NC.AUDIO_ENGINES;
+  for (let i = 0; i < list.length; i += 1) {
+    if (list[i].id === engineDef.id) {
+      return false;
+    }
+  }
+  list.push(engineDef);
+  return true;
+};
 
 window.NC.state = {
   activeAudioEngine: 'nightcore',
@@ -83,6 +131,7 @@ window.NC.state = {
   canvasTainted: false,
   localImageUrl: null,
   videoAudioMode: 'reuse',
+  videoForcedCustomByLock: false,
   videoUseTab1Rate: true,
   videoCustomBuffer: null,
   videoCustomName: '',

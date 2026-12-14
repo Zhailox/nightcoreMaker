@@ -193,6 +193,83 @@
     );
   }
 
+  /* Devuelve el snapshot del motor de audio activo, su pista, velocidad y efectos FX */
+  function getActiveEngineSnapshot() {
+    const state = window.NC.state;
+    const isOpen = Boolean(state && state.windows && state.windows.audio && state.windows.audio.created);
+    const engine = isOpen && typeof window.NC.getAudioEngineById === 'function'
+      ? window.NC.getAudioEngineById(state.activeAudioEngine)
+      : null;
+
+    if (!isOpen || !engine) {
+      return {
+        isOpen: false,
+        engine: null,
+        engineId: '',
+        title: '',
+        audioMode: 'nightcore',
+        outputPrefix: 'nightcore - ',
+        buffer: null,
+        fileName: '',
+        rate: 1.0,
+        hasEffects: false,
+        activeFxNames: [],
+        fxParams: null
+      };
+    }
+
+    const activeFxNames = [];
+    if (Boolean(state.reverbEnabled) && Number(state.reverbMix) > 0) {
+      activeFxNames.push('Reverb');
+    }
+    if (Boolean(state.bassEnabled) && Number(state.bassBoost) > 0) {
+      activeFxNames.push('Bass Boost');
+    }
+    if (Boolean(state.delayEnabled) && Number(state.delayMix) > 0) {
+      activeFxNames.push('Delay');
+    }
+    if (Boolean(state.overdriveEnabled) && Number(state.overdriveMix) > 0) {
+      activeFxNames.push('Overdrive');
+    }
+
+    const fxParams = {
+      reverbEnabled: Boolean(state.reverbEnabled),
+      reverbMix: Number(state.reverbMix) || 0,
+      reverbDecay: Number(state.reverbDecay) || 2.4,
+      reverbPreDelayMs: Number(state.reverbPreDelayMs) || 15,
+      reverbLowpassHz: Number(state.reverbLowpassHz) || 7000,
+      bassEnabled: Boolean(state.bassEnabled),
+      bassBoost: Number(state.bassBoost) || 0,
+      bassFreqHz: Number(state.bassFreqHz) || 100,
+      bassQ: Number(state.bassQ) || 0.7,
+      bassCompDb: Number(state.bassCompDb) || 0,
+      delayEnabled: Boolean(state.delayEnabled),
+      delayMix: Number(state.delayMix) || 0,
+      delayTimeMs: Number(state.delayTimeMs) || 280,
+      delayFeedback: Number(state.delayFeedback) || 35,
+      delayFilterHz: Number(state.delayFilterHz) || 4500,
+      overdriveEnabled: Boolean(state.overdriveEnabled),
+      overdriveMix: Number(state.overdriveMix) || 0,
+      overdriveToneHz: Number(state.overdriveToneHz) || 5500,
+      overdriveCompDb: Number(state.overdriveCompDb) || 0
+    };
+
+    return {
+      isOpen: true,
+      engine: engine,
+      engineId: engine.id,
+      title: engine.title,
+      audioMode: engine.audioMode,
+      outputPrefix: engine.outputPrefix || 'nightcore - ',
+      buffer: state.audioBuffer || null,
+      fileName: state.audioFileName || '',
+      rate: Number(state.playbackRate) || 1.0,
+      hasEffects: activeFxNames.length > 0,
+      activeFxNames: activeFxNames,
+      fxParams: fxParams
+    };
+  }
+
   /* Calcula la cola dinámica en segundos para que Reverb y Delay no se corten al exportar */
   function computeExportTailSeconds(targetState) {
     const s = targetState || window.NC.state;
@@ -869,23 +946,26 @@
     }
   }
 
-  /* Cambia entre Nightcore y Slowed + Reverb ajustando rango, presets, reverb y nombre */
+  /* Aplica la configuración del motor de audio elegido desde el registro escalable */
   function setAudioMode(nextMode) {
     const state = window.NC.state;
     const ui = window.NC.ui;
-    const normalizedMode = nextMode === 'slowed_reverb' ? 'slowed_reverb' : 'nightcore';
-    state.audioMode = normalizedMode;
+    const engine = typeof window.NC.getAudioEngineById === 'function'
+      ? window.NC.getAudioEngineById(nextMode)
+      : null;
+    const normalizedMode = engine ? engine.audioMode : 'nightcore';
+    const bounds = engine && Array.isArray(engine.rateBounds) ? engine.rateBounds : [1.0, 1.5];
+    const minRate = bounds[0];
+    const maxRate = bounds[1];
+    const defRate = engine && typeof engine.defaultRate === 'number' ? engine.defaultRate : minRate;
 
-    const modeSelect = document.getElementById('audioModeSelect');
-    if (modeSelect && modeSelect.value !== normalizedMode) {
-      modeSelect.value = normalizedMode;
-    }
+    state.audioMode = normalizedMode;
 
     const adjLabel = document.getElementById('audioAdjDurationLabel');
     if (adjLabel) {
-      adjLabel.textContent = normalizedMode === 'slowed_reverb'
-        ? 'Duración estimada Slowed:'
-        : 'Duración estimada Nightcore:';
+      adjLabel.textContent = engine && engine.durationLabel
+        ? engine.durationLabel
+        : 'Duración estimada:';
     }
 
     if (typeof ui.renderRatePresets === 'function') {
@@ -893,31 +973,34 @@
     }
 
     let targetRate = state.playbackRate;
-    if (normalizedMode === 'slowed_reverb') {
-      targetRate = state.playbackRate >= 1.0 ? 0.85 : Math.max(0.65, state.playbackRate);
-      if (ui.rateController && typeof ui.rateController.setBounds === 'function') {
-        ui.rateController.setBounds(0.65, 1.0, targetRate);
-      }
-      setRate(targetRate);
+    if (targetRate < minRate || targetRate > maxRate || (defRate < 1.0 && targetRate >= 1.0)) {
+      targetRate = defRate;
+    }
+    if (ui.rateController && typeof ui.rateController.setBounds === 'function') {
+      ui.rateController.setBounds(minRate, maxRate, targetRate);
+    }
+    setRate(targetRate);
 
-      const nextMix = state.reverbMix > 0 ? state.reverbMix : 40;
-      const slowedPatch = {
-        reverbEnabled: true,
+    if (engine && engine.defaultFx) {
+      const fxDef = engine.defaultFx;
+      const nextMix = state.reverbMix > 0 ? state.reverbMix : (fxDef.reverbMix || 40);
+      const fxPatch = {
+        reverbEnabled: Boolean(fxDef.reverbEnabled),
         reverbMix: nextMix,
-        reverbDecay: 2.8,
-        reverbPreDelayMs: 20,
-        reverbLowpassHz: 6000
+        reverbDecay: fxDef.reverbDecay || state.reverbDecay,
+        reverbPreDelayMs: typeof fxDef.reverbPreDelayMs === 'number' ? fxDef.reverbPreDelayMs : state.reverbPreDelayMs,
+        reverbLowpassHz: fxDef.reverbLowpassHz || state.reverbLowpassHz
       };
-      state.reverbEnabled = true;
-      state.reverbMix = nextMix;
-      state.reverbDecay = 2.8;
-      state.reverbPreDelayMs = 20;
-      state.reverbLowpassHz = 6000;
+      state.reverbEnabled = fxPatch.reverbEnabled;
+      state.reverbMix = fxPatch.reverbMix;
+      state.reverbDecay = fxPatch.reverbDecay;
+      state.reverbPreDelayMs = fxPatch.reverbPreDelayMs;
+      state.reverbLowpassHz = fxPatch.reverbLowpassHz;
 
       const subMap = {
-        reverbDecaySlider: 2.8,
-        reverbPreDelaySlider: 20,
-        reverbLowpassSlider: 6000
+        reverbDecaySlider: fxPatch.reverbDecay,
+        reverbPreDelaySlider: fxPatch.reverbPreDelayMs,
+        reverbLowpassSlider: fxPatch.reverbLowpassHz
       };
       const subIds = Object.keys(subMap);
       for (let i = 0; i < subIds.length; i += 1) {
@@ -932,37 +1015,31 @@
       if (ui.reverbController) {
         ui.reverbController.syncValue(nextMix);
       }
-      syncActiveChainPatch(slowedPatch);
-    } else {
-      targetRate = Math.max(1.0, Math.min(1.5, state.playbackRate));
-      if (ui.rateController && typeof ui.rateController.setBounds === 'function') {
-        ui.rateController.setBounds(1.0, 1.5, targetRate);
-      }
-      setRate(targetRate);
+      syncActiveChainPatch(fxPatch);
     }
 
     const wavInput = document.getElementById('wavFileNameInput');
     if (wavInput && !state.wavNameEdited) {
       wavInput.value = ui.buildNightcoreOutputName(state.audioFileName, normalizedMode);
     }
-    if (window.NC.video && typeof window.NC.video.syncSuggestedVideoName === 'function') {
-      window.NC.video.syncSuggestedVideoName(false);
+    if (window.NC.video && typeof window.NC.video.syncEngineReferenceUi === 'function') {
+      window.NC.video.syncEngineReferenceUi();
     }
 
     ui.setStatus(
-      normalizedMode === 'slowed_reverb'
-        ? 'Modo Slowed + Reverb activado con eco limpio :D'
-        : 'Modo Nightcore clásico activado :D',
+      engine && engine.statusMsg ? engine.statusMsg : 'Motor de audio activado :D',
       false
     );
   }
 
-  /* Cambia la velocidad respetando el rango del modo activo sin perder la posición */
+  /* Cambia la velocidad respetando el rango del motor activo sin perder la posición */
   function setRate(newRate) {
     const state = window.NC.state;
-    const minRate = state.audioMode === 'slowed_reverb' ? 0.65 : 1.0;
-    const maxRate = state.audioMode === 'slowed_reverb' ? 1.0 : 1.5;
-    const clamped = Math.min(maxRate, Math.max(minRate, Number(newRate)));
+    const engine = typeof window.NC.getAudioEngineById === 'function'
+      ? window.NC.getAudioEngineById(state.audioMode)
+      : null;
+    const bounds = engine && Array.isArray(engine.rateBounds) ? engine.rateBounds : [1.0, 1.5];
+    const clamped = Math.min(bounds[1], Math.max(bounds[0], Number(newRate)));
     if (!Number.isFinite(clamped)) {
       return;
     }
@@ -1014,6 +1091,9 @@
       activeEffectsChain.updateParams(patch, false);
     }
     updateAudioUi();
+    if (window.NC.video && typeof window.NC.video.syncEngineReferenceUi === 'function') {
+      window.NC.video.syncEngineReferenceUi();
+    }
   }
 
   /* Actualiza un efecto avanzado de audio en estado y cadena en vivo */
@@ -1344,11 +1424,14 @@
     }
   }
 
+  window.NC.getActiveAudioEngine = getActiveEngineSnapshot;
+
   window.NC.audio = {
     ensureAudioContext: ensureAudioContext,
     validateAndDecodeAudioFile: validateAndDecodeAudioFile,
     connectAudioEffects: connectAudioEffects,
     hasAnyAudioEffect: hasAnyAudioEffect,
+    getActiveEngineSnapshot: getActiveEngineSnapshot,
     loadAudioFile: loadAudioFile,
     restoreSuggestedWavName: restoreSuggestedWavName,
     play: play,

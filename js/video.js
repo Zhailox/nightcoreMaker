@@ -129,27 +129,59 @@
     };
   }
 
-  /* Resuelve qué AudioBuffer, velocidad y efectos usará el apartado de video */
+  /* Obtiene el snapshot del motor de audio activo mediante el hook global */
+  function readActiveEngineHook() {
+    if (typeof window.NC.getActiveAudioEngine === 'function') {
+      return window.NC.getActiveAudioEngine();
+    }
+    if (window.NC.audio && typeof window.NC.audio.getActiveEngineSnapshot === 'function') {
+      return window.NC.audio.getActiveEngineSnapshot();
+    }
+    return null;
+  }
+
+  /* Resuelve AudioBuffer, velocidad, modo y efectos FX para el video usando el hook del motor */
   function resolveVideoAudioTrack() {
     const state = window.NC.state;
-    if (state.videoAudioMode === 'custom') {
+    const snap = readActiveEngineHook();
+    const canReuseEngine = Boolean(snap && snap.isOpen && state.videoAudioMode === 'reuse');
+
+    if (!canReuseEngine) {
       return {
+        fromEngine: false,
+        engine: null,
+        audioMode: 'nightcore',
         buffer: state.videoCustomBuffer,
         rate: 1.0,
-        useTab1Effects: false,
-        label: state.videoCustomName ? state.videoCustomName + ' (1.00x)' : 'Ninguno cargado en modo personalizado'
+        useEngineFx: false,
+        hasActiveFx: false,
+        fxParams: null,
+        label: state.videoCustomName
+          ? state.videoCustomName + ' (audio propio a 1.00x)'
+          : 'Ningún audio propio subido todavía'
       };
     }
 
-    const effectiveRate = state.videoUseTab1Rate ? state.playbackRate : 1.0;
-    const modeTag = state.audioMode === 'slowed_reverb' ? 'Slowed + Reverb' : 'Nightcore';
+    const applyEngineProcessing = Boolean(state.videoUseTab1Rate);
+    const effectiveRate = applyEngineProcessing ? snap.rate : 1.0;
+    const hasFx = Boolean(applyEngineProcessing && snap.hasEffects);
+    const fxSuffix = hasFx ? ' + FX: ' + snap.activeFxNames.join(', ') : '';
+    const detailText = applyEngineProcessing
+      ? snap.title + ' a ' + effectiveRate.toFixed(2) + 'x' + fxSuffix
+      : 'original 1.00x desde ' + snap.title;
+
     return {
-      buffer: state.audioBuffer,
+      fromEngine: true,
+      engine: snap.engine,
+      audioMode: applyEngineProcessing ? snap.audioMode : 'nightcore',
+      buffer: snap.buffer,
       rate: effectiveRate,
-      useTab1Effects: state.videoUseTab1Rate,
-      label: state.audioBuffer
-        ? state.audioFileName + ' (' + (state.videoUseTab1Rate ? modeTag + ' a ' : '') + effectiveRate.toFixed(2) + 'x)'
-        : 'Usando el de Pestaña 1 (ninguno cargado todavía)'
+      useEngineFx: applyEngineProcessing,
+      hasActiveFx: hasFx,
+      fxParams: snap.fxParams,
+      label: snap.buffer
+        ? snap.fileName + ' (' + detailText + ')'
+        : 'Referenciando ' + snap.title + ' (ninguna pista cargada todavía)'
     };
   }
 
@@ -163,7 +195,105 @@
     infoEl.textContent = track.label;
   }
 
-  /* Prellena "nightcore - [canción]" en Pestaña 2 respetando ediciones manuales posteriores */
+  /* Bloquea o reactiva la referencia al motor de audio según si hay un motor abierto */
+  function syncEngineReferenceUi() {
+    const state = window.NC.state;
+    const snap = readActiveEngineHook();
+    const engineOpen = Boolean(snap && snap.isOpen);
+
+    const reuseRadio = document.getElementById('videoSourceReuseRadio');
+    const customRadio = document.getElementById('videoSourceCustomRadio');
+    const reuseLabel = document.getElementById('videoSourceReuseLabel');
+    const reuseText = document.getElementById('videoSourceReuseText');
+    const useFxCheck = document.getElementById('videoUseTab1Rate');
+    const useFxLabel = document.getElementById('videoUseEngineFxLabel');
+    const lockHint = document.getElementById('videoEngineLockHint');
+    const customRow = document.getElementById('videoCustomAudioRow');
+
+    if (!engineOpen) {
+      if (state.videoAudioMode === 'reuse') {
+        state.videoForcedCustomByLock = true;
+        state.videoAudioMode = 'custom';
+        if (state.isVideoPreviewing) {
+          stopPreview();
+        }
+      }
+      if (reuseRadio) {
+        reuseRadio.disabled = true;
+        reuseRadio.checked = false;
+      }
+      if (customRadio) {
+        customRadio.checked = true;
+      }
+      if (reuseLabel) {
+        reuseLabel.classList.add('w2k-disabled-option');
+      }
+      if (reuseText) {
+        reuseText.textContent = 'Usar motor activo (ninguno abierto)';
+      }
+      if (useFxCheck) {
+        useFxCheck.disabled = true;
+      }
+      if (useFxLabel) {
+        useFxLabel.classList.add('w2k-disabled-option');
+      }
+      if (lockHint) {
+        lockHint.hidden = false;
+      }
+      if (customRow) {
+        customRow.hidden = false;
+      }
+    } else {
+      if (reuseRadio) {
+        reuseRadio.disabled = false;
+      }
+      if (reuseLabel) {
+        reuseLabel.classList.remove('w2k-disabled-option');
+      }
+      if (reuseText) {
+        reuseText.textContent = 'Usar motor activo (' + snap.title + ')';
+      }
+      if (lockHint) {
+        lockHint.hidden = true;
+      }
+
+      if (state.videoForcedCustomByLock) {
+        state.videoForcedCustomByLock = false;
+        state.videoAudioMode = 'reuse';
+      }
+
+      const isReuseSelected = state.videoAudioMode === 'reuse';
+      if (reuseRadio) {
+        reuseRadio.checked = isReuseSelected;
+      }
+      if (customRadio) {
+        customRadio.checked = !isReuseSelected;
+      }
+      if (customRow) {
+        customRow.hidden = isReuseSelected;
+      }
+      if (useFxCheck) {
+        useFxCheck.disabled = !isReuseSelected;
+      }
+      if (useFxLabel) {
+        useFxLabel.classList.toggle('w2k-disabled-option', !isReuseSelected);
+      }
+
+      if (state.isVideoPreviewing && isReuseSelected) {
+        if (previewSource) {
+          previewSource.playbackRate.value = state.videoUseTab1Rate ? snap.rate : 1.0;
+        }
+        if (previewEffects && state.videoUseTab1Rate && snap.fxParams && typeof previewEffects.updateParams === 'function') {
+          previewEffects.updateParams(snap.fxParams, false);
+        }
+      }
+    }
+
+    refreshAudioSummary();
+    syncSuggestedVideoName(false);
+  }
+
+  /* Prellena el nombre sugerido según el motor activo respetando ediciones manuales */
   function syncSuggestedVideoName(forceReset) {
     const state = window.NC.state;
     const ui = window.NC.ui;
@@ -176,12 +306,14 @@
       return;
     }
 
-    const sourceName = state.videoAudioMode === 'custom' ? state.videoCustomName : state.audioFileName;
-    const effectiveMode = (state.videoAudioMode === 'reuse' && state.videoUseTab1Rate) ? state.audioMode : 'nightcore';
+    const snap = readActiveEngineHook();
+    const canReuseEngine = Boolean(snap && snap.isOpen && state.videoAudioMode === 'reuse');
+    const sourceName = canReuseEngine ? snap.fileName : state.videoCustomName;
+    const effectiveMode = (canReuseEngine && state.videoUseTab1Rate) ? snap.audioMode : 'nightcore';
     if (sourceName) {
       inputEl.value = ui.buildNightcoreOutputName(sourceName, effectiveMode);
     } else if (forceReset) {
-      inputEl.value = effectiveMode === 'slowed_reverb' ? 'slowed + reverb - mi cancion' : 'nightcore - mi cancion';
+      inputEl.value = ui.buildNightcoreOutputName('', effectiveMode);
     }
 
     if (forceReset) {
@@ -893,7 +1025,12 @@ async function initSupportedVideoFormats() {
 
     const track = resolveVideoAudioTrack();
     if (!track.buffer) {
-      ui.setStatus('Sube primero una canción en la Pestaña 1 o en la Pestaña 2 para ver la vista previa :D', true);
+      ui.setStatus(
+        track.fromEngine
+          ? 'Sube primero una canción en ' + (track.engine ? track.engine.title : 'el motor activo') + ' para ver la vista previa :D'
+          : 'Sube primero un archivo de audio propio para el video :D',
+        true
+      );
       return;
     }
 
@@ -915,11 +1052,8 @@ async function initSupportedVideoFormats() {
       gain.gain.value = state.isMuted ? 0 : Math.max(0, Math.min(1, state.volume / 100));
 
       let effects = null;
-      const useEffects = typeof window.NC.audio.hasAnyAudioEffect === 'function'
-        ? window.NC.audio.hasAnyAudioEffect(state)
-        : false;
-      if (track.useTab1Effects && useEffects && typeof window.NC.audio.connectAudioEffects === 'function') {
-        effects = window.NC.audio.connectAudioEffects(ctx, source, state);
+      if (track.useEngineFx && track.fxParams && typeof window.NC.audio.connectAudioEffects === 'function') {
+        effects = window.NC.audio.connectAudioEffects(ctx, source, track.fxParams);
         effects.outputNode.connect(analyser);
       } else {
         source.connect(analyser);
@@ -1140,11 +1274,8 @@ async function initSupportedVideoFormats() {
       monitorGain.gain.value = state.isMuted ? 0 : Math.max(0, Math.min(1, state.volume / 100));
 
       let effects = null;
-      const useEffects = typeof window.NC.audio.hasAnyAudioEffect === 'function'
-        ? window.NC.audio.hasAnyAudioEffect(state)
-        : false;
-      if (track.useTab1Effects && useEffects && typeof window.NC.audio.connectAudioEffects === 'function') {
-        effects = window.NC.audio.connectAudioEffects(ctx, source, state);
+      if (track.hasActiveFx && track.fxParams && typeof window.NC.audio.connectAudioEffects === 'function') {
+        effects = window.NC.audio.connectAudioEffects(ctx, source, track.fxParams);
         effects.outputNode.connect(analyser);
       } else {
         source.connect(analyser);
@@ -1293,6 +1424,7 @@ async function initSupportedVideoFormats() {
     detectHardwareQuality: detectHardwareQuality,
     loadCustomVideoAudio: loadCustomVideoAudio,
     refreshAudioSummary: refreshAudioSummary,
+    syncEngineReferenceUi: syncEngineReferenceUi,
     syncSuggestedVideoName: syncSuggestedVideoName,
     setVisualSetting: setVisualSetting,
     resetAdvancedControls: resetAdvancedControls,
