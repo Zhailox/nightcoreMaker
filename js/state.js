@@ -1,13 +1,33 @@
-/* Contenedor global único del prototipo y estado compartido */
+/* Contenedor global único del prototipo, registro de motores y estado compartido */
 window.NC = window.NC || {};
 
+window.NC.AUDIO_ENGINES = [
+  {
+    id: 'nightcore',
+    title: 'Nightcore.exe',
+    menuLabel: 'Nightcore.exe',
+    waveWord: 'Nightcore',
+    icon: 'assets/retro/nightcore.ico',
+    audioMode: 'nightcore'
+  },
+  {
+    id: 'slowed_reverb',
+    title: 'Slowed + Reverb',
+    menuLabel: 'Slowed + Reverb',
+    waveWord: 'Slowed + Reverb',
+    icon: 'assets/retro/slow+reverb.ico',
+    audioMode: 'slowed_reverb'
+  }
+];
+
 window.NC.state = {
+  activeAudioEngine: 'nightcore',
   activeTab: 'audio',
   focusedWindow: 'audio',
   zCounter: 20,
   windows: {
     audio: { created: true, minimized: false, expanded: false, x: 18, y: 16, width: 720, savedBounds: null },
-    video: { created: true, minimized: true, expanded: false, x: 64, y: 52, width: 740, savedBounds: null },
+    video: { created: false, minimized: false, expanded: false, x: 64, y: 52, width: 740, savedBounds: null },
     'fx-reverb': { created: false, minimized: false, expanded: false, x: 96, y: 40, width: 420, savedBounds: null },
     'fx-bass': { created: false, minimized: false, expanded: false, x: 132, y: 76, width: 420, savedBounds: null },
     'fx-delay': { created: false, minimized: false, expanded: false, x: 168, y: 112, width: 420, savedBounds: null },
@@ -16,6 +36,7 @@ window.NC.state = {
   audioCtx: null,
   audioBuffer: null,
   audioFileName: '',
+  audioMode: 'nightcore',
   playbackRate: 1.0,
   rateMode: 'steps',
   volume: 100,

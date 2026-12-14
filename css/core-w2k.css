@@ -10,42 +10,287 @@
   display: none !important;
 }
 
-/* Cabecera superior estilo barra de sistema y dispatcher W2K */
+/* Cabecera superior estilo barra de tareas con Inicio, Reset y ventanas abiertas */
 .w2k-shell-header {
   position: relative;
   z-index: 800;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 10px;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 5px 10px;
   background: var(--c-lilac-pastel);
   border-bottom: 2px solid var(--c-purple-abyss);
   box-shadow: inset 0 2px 0 var(--c-lilac-light), inset 0 -2px 0 var(--c-lilac-shadow);
 }
 
-/* Título compacto del sistema en la barra del dispatcher */
-.w2k-brand-title {
-  margin: 0;
-  padding: 3px 8px;
-  font-size: 13px;
-  font-weight: bold;
-  color: var(--c-mint-soft);
-  background: var(--c-purple-dark);
-  border-top: 2px solid var(--c-purple-abyss);
-  border-left: 2px solid var(--c-purple-abyss);
-  border-right: 2px solid var(--c-lilac-light);
-  border-bottom: 2px solid var(--c-lilac-light);
+/* Contenedor relativo del botón Inicio y su menú desplegable */
+.w2k-start-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
 }
 
-/* Dispatcher de ventanas tipo barra de tareas Windows 2000 */
+/* Botón Inicio solo con icono chibi reactivo */
+.w2k-start-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 7px;
+  min-width: 38px;
+  min-height: 32px;
+  background: linear-gradient(180deg, var(--c-lilac-light) 0%, var(--c-lilac-pastel) 100%);
+}
+
+/* Estado presionado del botón Inicio cuando el menú está desplegado */
+.w2k-start-btn[aria-expanded="true"] {
+  border-top-color: var(--c-purple-abyss);
+  border-left-color: var(--c-purple-abyss);
+  border-right-color: var(--c-lilac-light);
+  border-bottom-color: var(--c-lilac-light);
+  box-shadow: inset 2px 2px 0 var(--c-lilac-shadow), 0 0 0 1px var(--c-mint-bright);
+}
+
+/* Icono chibi de 24x24 dentro del botón Inicio */
+.w2k-start-icon {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  display: inline-block;
+  object-fit: contain;
+}
+
+/* Oculta por defecto la variante listening del icono de Inicio */
+.w2k-start-btn .icon-listening {
+  display: none;
+}
+
+/* Oculta el icono idle en hover, foco o menú abierto */
+.w2k-start-btn:hover .icon-idle,
+.w2k-start-btn:focus .icon-idle,
+.w2k-start-btn:focus-visible .icon-idle,
+.w2k-start-btn[aria-expanded="true"] .icon-idle {
+  display: none;
+}
+
+/* Muestra el icono listening en hover, foco o menú abierto */
+.w2k-start-btn:hover .icon-listening,
+.w2k-start-btn:focus .icon-listening,
+.w2k-start-btn:focus-visible .icon-listening,
+.w2k-start-btn[aria-expanded="true"] .icon-listening {
+  display: inline-block;
+}
+
+/* Botón Reset junto a Inicio para limpiar la instancia actual */
+.w2k-reset-instance-btn {
+  font-weight: bold;
+  padding: 4px 10px;
+}
+
+/* Separador vertical biselado entre controles del sistema y ventanas abiertas */
+.w2k-header-sep {
+  width: 2px;
+  height: 22px;
+  margin: 0 2px;
+  background: var(--c-lilac-shadow);
+  border-right: 1px solid var(--c-lilac-light);
+}
+
+/* Panel desplegable amplio del menú de Inicio estilo Windows clásico */
+.w2k-start-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 980;
+  width: 296px;
+  background: var(--c-lilac-pastel);
+  border-top: 2px solid var(--c-lilac-light);
+  border-left: 2px solid var(--c-lilac-light);
+  border-right: 2px solid var(--c-purple-abyss);
+  border-bottom: 2px solid var(--c-purple-abyss);
+  box-shadow:
+    inset 1px 1px 0 #ffffff,
+    inset -1px -1px 0 var(--c-lilac-shadow),
+    6px 6px 0 var(--c-purple-abyss);
+  padding: 4px;
+}
+
+/* Bloque inferior del menú de Inicio con la marca NIGHTCORE MAKER */
+.w2k-start-brand-footer {
+  padding: 6px;
+  margin-top: 2px;
+  background: var(--c-purple-dark);
+  border-top: 2px solid var(--c-lilac-shadow);
+}
+
+/* Marca NIGHTCORE MAKER dentro del pie del menú de Inicio */
+.w2k-brand-title {
+  margin: 0;
+  padding: 5px 8px;
+  font-size: 13px;
+  font-weight: bold;
+  text-align: center;
+  letter-spacing: 0.5px;
+  color: var(--c-mint-soft);
+  background: var(--c-purple-abyss);
+  border-top: 2px solid var(--c-purple-panel);
+  border-left: 2px solid var(--c-purple-panel);
+  border-right: 2px solid var(--c-lilac-shadow);
+  border-bottom: 2px solid var(--c-lilac-shadow);
+}
+
+/* Lista jerárquica de categorías y submenús del menú de Inicio */
+.w2k-menu-list,
+.w2k-submenu {
+  list-style: none;
+  margin: 0;
+  padding: 3px 0;
+}
+
+/* Rama con submenú desplegable lateral */
+.w2k-menu-branch {
+  position: relative;
+}
+
+/* Botón disparador de categoría o elemento ejecutable dentro del menú */
+.w2k-menu-trigger,
+.w2k-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  text-align: left;
+  font-family: var(--w2k-font-ui);
+  font-size: 13px;
+  font-weight: normal;
+  color: var(--c-purple-abyss);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+/* Alineación de icono y texto en elementos ejecutables del menú */
+.w2k-menu-item {
+  justify-content: flex-start;
+}
+
+/* Anula el desplazamiento de botón estándar dentro de listas de menú */
+.w2k-menu-trigger:active:not(:disabled),
+.w2k-menu-item:active:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+}
+
+/* Realce estilo Windows clásico al pasar o enfocar una opción del menú */
+.w2k-menu-branch:hover > .w2k-menu-trigger,
+.w2k-menu-branch.is-open > .w2k-menu-trigger,
+.w2k-menu-trigger:hover:not(:disabled),
+.w2k-menu-trigger:focus-visible,
+.w2k-menu-item:hover:not(:disabled),
+.w2k-menu-item:focus-visible:not(:disabled) {
+  background: var(--c-violet-electric);
+  color: #ffffff;
+  outline: none;
+}
+
+/* Flecha indicadora de submenú */
+.w2k-menu-arrow {
+  font-family: var(--w2k-font-pixel);
+  font-weight: bold;
+  font-size: 11px;
+}
+
+/* Icono de 24x24 junto a programas y efectos en el menú */
+.w2k-item-icon {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  object-fit: contain;
+}
+
+/* Texto principal de opción del menú */
+.w2k-item-label {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+
+/* Etiqueta secundaria de estado abierto o bloqueado en el menú */
+.w2k-item-status {
+  font-size: 10px;
+  color: var(--c-lilac-shadow);
+}
+
+/* Estado bloqueado o ya abierto en opciones del menú de Inicio */
+.w2k-menu-item:disabled {
+  color: var(--c-lilac-shadow);
+  background: transparent;
+  cursor: not-allowed;
+}
+
+/* Atenúa el icono cuando el programa o efecto está bloqueado */
+.w2k-menu-item:disabled .w2k-item-icon {
+  filter: grayscale(0.85);
+  opacity: 0.55;
+}
+
+/* Submenú en cascada hacia la derecha en escritorio */
+.w2k-submenu {
+  display: none;
+  position: absolute;
+  top: -4px;
+  left: 100%;
+  z-index: 990;
+  min-width: 256px;
+  padding: 4px;
+  background: var(--c-lilac-pastel);
+  border-top: 2px solid var(--c-lilac-light);
+  border-left: 2px solid var(--c-lilac-light);
+  border-right: 2px solid var(--c-purple-abyss);
+  border-bottom: 2px solid var(--c-purple-abyss);
+  box-shadow:
+    inset 1px 1px 0 #ffffff,
+    inset -1px -1px 0 var(--c-lilac-shadow),
+    6px 6px 0 var(--c-purple-abyss);
+}
+
+/* Muestra el submenú al pasar el cursor, enfocar o abrir por clic */
+.w2k-menu-branch:hover > .w2k-submenu,
+.w2k-menu-branch:focus-within > .w2k-submenu,
+.w2k-menu-branch.is-open > .w2k-submenu {
+  display: block;
+}
+
+/* Pie interno del menú de Inicio con Reset y acciones auxiliares */
+.w2k-start-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 6px;
+  border-top: 2px groove var(--c-lilac-light);
+}
+
+/* Enlace con aspecto de botón W2K sin subrayado */
+.retro-link-btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Barra de ventanas abiertas tipo barra de tareas */
 .w2k-dispatcher {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   flex: 1 1 auto;
+  min-width: 0;
 }
 
 /* Botones estándar y botones de tarea del dispatcher con bisel W2K */
@@ -82,11 +327,28 @@ button:disabled {
   cursor: not-allowed;
 }
 
+/* Estructura interna con icono en botones de ventanas abiertas */
+.w2k-task-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 210px;
+  padding: 4px 10px 4px 7px;
+}
+
+/* Icono de 16x16 en cada botón de la barra de tareas */
+.w2k-task-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  object-fit: contain;
+}
+
 /* Botón del dispatcher cuando su ventana tiene el foco activo */
 .w2k-task-btn.is-focused,
 .w2k-task-btn[aria-pressed="true"] {
   font-weight: bold;
-  background: linear-gradient(180deg, var(--c-lilac-light) 0%, var(--c-lilac-mid) 100%);
+  background: linear-gradient(180deg, #ffffff 0%, var(--c-lilac-light) 100%);
   border-top-color: var(--c-purple-abyss);
   border-left-color: var(--c-purple-abyss);
   border-right-color: var(--c-lilac-light);
@@ -94,45 +356,26 @@ button:disabled {
   box-shadow: inset 2px 2px 0 var(--c-lilac-shadow), 0 0 0 1px var(--c-mint-bright);
 }
 
-/* Botón del dispatcher cuando la ventana está minimizada */
-.w2k-task-btn.is-minimized {
-  opacity: 0.85;
-  border-style: solid;
-  background: var(--c-lilac-mid);
-}
-
-/* Botón de reordenar ventanas en el extremo derecho */
-.w2k-reset-layout-btn {
-  margin-left: auto;
-}
-
-/* Selector FX Audio en la barra del dispatcher */
-.w2k-fx-picker {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 6px;
-  background: var(--c-lilac-mid);
-  border-top: 2px solid var(--c-purple-dark);
-  border-left: 2px solid var(--c-purple-dark);
-  border-right: 2px solid var(--c-lilac-light);
-  border-bottom: 2px solid var(--c-lilac-light);
-}
-
-/* Etiqueta del selector FX Audio */
-.w2k-fx-picker-label {
-  font-family: var(--w2k-font-ui);
-  font-size: 11px;
-  font-weight: bold;
+/* Botón del dispatcher cuando la ventana está abierta en segundo plano */
+.w2k-task-btn.is-open {
+  background: var(--c-lilac-pastel);
   color: var(--c-purple-abyss);
 }
 
-/* Desplegable compacto para abrir ventanas de efectos */
-.w2k-fx-select {
-  width: auto;
-  min-width: 140px;
-  padding: 2px 24px 2px 6px;
-  font-size: 12px;
+/* Botón del dispatcher rediseñado para distinguir con claridad ventanas minimizadas */
+.w2k-task-btn.is-minimized {
+  color: var(--c-lilac-light);
+  background: var(--c-purple-panel);
+  border-top: 2px solid var(--c-purple-abyss);
+  border-left: 2px solid var(--c-purple-abyss);
+  border-right: 2px solid var(--c-lilac-shadow);
+  border-bottom: 2px solid var(--c-mint-dark);
+  box-shadow: inset 1px 1px 0 var(--c-purple-abyss);
+}
+
+/* Sutil atenuación del icono solo en ventanas minimizadas */
+.w2k-task-btn.is-minimized .w2k-task-icon {
+  opacity: 0.85;
 }
 
 /* Fila superior de activación y reseteo dentro de cada ventana FX */
@@ -225,6 +468,24 @@ button:disabled {
   background: linear-gradient(90deg, var(--c-violet-electric) 0%, var(--c-purple-panel) 62%, var(--c-mint-dark) 100%);
   color: #ffffff;
   border-bottom: 1px solid var(--c-mint-bright);
+}
+
+/* Bloque izquierdo con icono y nombre en la barra de título de cada ventana */
+.w2k-titlebar-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* Icono .ico a la izquierda del título de ventana */
+.w2k-titlebar-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  display: block;
+  object-fit: contain;
 }
 
 /* Título dentro de la barra de ventana */
@@ -569,6 +830,22 @@ dialog.w2k-modal::backdrop {
   gap: 8px;
 }
 
+/* Fila de botones de acción en el modal retro de confirmación */
+.w2k-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* Botón destacado de confirmación en acciones de cierre o reinicio */
+.w2k-btn-danger {
+  font-weight: bold;
+  border-right-color: var(--c-alert-retro);
+  border-bottom-color: var(--c-alert-retro);
+}
+
 /* Barra de progreso del modal en morado oscuro y verde menta */
 #modalProgress {
   width: 100%;
@@ -598,9 +875,17 @@ dialog.w2k-modal::backdrop {
 
 /* Modo apilado en pantallas menores a 900px manteniendo controles del dispatcher */
 @media (max-width: 900px) {
-  .w2k-reset-layout-btn,
-  #btnResetWindows {
-    display: none;
+  .w2k-submenu {
+    position: static;
+    min-width: 0;
+    width: 100%;
+    box-shadow: none;
+    border-top: 0;
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 3px solid var(--c-violet-electric);
+    margin: 2px 0 2px 10px;
+    padding-left: 4px;
   }
   .w2k-desktop-area {
     min-height: auto;

@@ -32,22 +32,26 @@
     return cleaned !== '' ? cleaned : fallback;
   }
 
-  /* Construye el nombre sugerido "nightcore - [nombre de la cancion]" limpiando extensión y caracteres raros */
-  function buildNightcoreOutputName(rawTrackFileName) {
+  /* Construye el nombre sugerido según el modo activo limpiando prefijos y caracteres raros */
+  function buildNightcoreOutputName(rawTrackFileName, audioMode) {
+    const mode = audioMode || (window.NC.state && window.NC.state.audioMode) || 'nightcore';
+    const prefix = mode === 'slowed_reverb' ? 'slowed + reverb - ' : 'nightcore - ';
+    const fallback = prefix + 'mi cancion';
+
     if (typeof rawTrackFileName !== 'string' || rawTrackFileName.trim() === '') {
-      return 'nightcore - mi cancion';
+      return fallback;
     }
     const withoutExt = rawTrackFileName.replace(/\.[^/.]+$/, '');
-    const prefixRegex = new RegExp('^nightcore\\s*-\\s*', 'i');
+    const prefixRegex = new RegExp('^(?:nightcore|slowed\\s*\\+?\\s*reverb)\\s*-\\s*', 'i');
     const cleanTitle = withoutExt
       .replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ')
       .replace(/\s+/g, ' ')
       .replace(prefixRegex, '')
       .trim();
     if (cleanTitle === '') {
-      return 'nightcore - mi cancion';
+      return fallback;
     }
-    return sanitizeFileName('nightcore - ' + cleanTitle, 'nightcore - mi cancion');
+    return sanitizeFileName(prefix + cleanTitle, fallback);
   }
 
   /* Convierte una palabra o frase en letras animadas con la clase fx-wave */
@@ -310,7 +314,7 @@
     return Math.abs(stepsFromMin - Math.round(stepsFromMin)) < 1e-6;
   }
 
-  /* Actualiza la variable CSS --vlc-fill de cualquier input range según su min, max y value */
+  /* Actualiza la variable CSS --vlc-fill y opcionalmente data-slider-mode sin forzar precision */
   function syncSliderFill(inputEl, mode) {
     if (!inputEl) {
       return;
@@ -322,10 +326,10 @@
     const pct = span > 0 ? ((val - min) / span) * 100 : 0;
     const clampedPct = Math.min(100, Math.max(0, pct));
     inputEl.style.setProperty('--vlc-fill', clampedPct.toFixed(1) + '%');
-    if (mode) {
+    if (mode === 'steps' || mode === 'precision') {
       inputEl.setAttribute('data-slider-mode', mode);
-    } else if (!inputEl.getAttribute('data-slider-mode')) {
-      inputEl.setAttribute('data-slider-mode', 'precision');
+    } else {
+      inputEl.removeAttribute('data-slider-mode');
     }
   }
 
@@ -417,6 +421,13 @@
         }
         config.inputEl.value = String(val);
         updateVlcVisuals(val);
+      },
+      setBounds: function (newMin, newMax, newVal) {
+        config.min = newMin;
+        config.max = newMax;
+        config.inputEl.min = String(newMin);
+        config.inputEl.max = String(newMax);
+        this.syncValue(newVal);
       },
       getMode: function () {
         return mode;
@@ -525,15 +536,154 @@
   }
 
   let workspaceSyncRafId = null;
+  let pendingConfirmAction = null;
 
   const WINDOW_MAP = {
-    audio: { elId: 'tabAudio', btnId: 'btnTabAudio', label: 'Nightcore', isFx: false },
-    video: { elId: 'tabVideo', btnId: 'btnTabVideo', label: 'Video (Experimental)', isFx: false },
-    'fx-reverb': { elId: 'winFxReverb', btnId: 'btnTabFxReverb', label: 'Reverberación', isFx: true },
-    'fx-bass': { elId: 'winFxBass', btnId: 'btnTabFxBass', label: 'Bass Boost', isFx: true },
-    'fx-delay': { elId: 'winFxDelay', btnId: 'btnTabFxDelay', label: 'Delay', isFx: true },
-    'fx-overdrive': { elId: 'winFxOverdrive', btnId: 'btnTabFxOverdrive', label: 'Overdrive', isFx: true }
+    audio: { elId: 'tabAudio', btnId: 'btnTabAudio', label: 'Nightcore.exe', isFx: false },
+    video: { elId: 'tabVideo', btnId: 'btnTabVideo', label: 'Video.exe', isFx: false },
+    'fx-reverb': { elId: 'winFxReverb', btnId: 'btnTabFxReverb', label: 'Reverb', isFx: true, fxKey: 'reverb' },
+    'fx-bass': { elId: 'winFxBass', btnId: 'btnTabFxBass', label: 'Bass Boost', isFx: true, fxKey: 'bass' },
+    'fx-delay': { elId: 'winFxDelay', btnId: 'btnTabFxDelay', label: 'Delay', isFx: true, fxKey: 'delay' },
+    'fx-overdrive': { elId: 'winFxOverdrive', btnId: 'btnTabFxOverdrive', label: 'Overdrive', isFx: true, fxKey: 'overdrive' }
   };
+
+  /* Abre el modal retro de confirmación con acción asociada al aceptar */
+  function openConfirmModal(titleText, messageText, acceptLabel, onConfirm) {
+    const dialog = document.getElementById('confirmModal');
+    const titleEl = document.getElementById('confirmModalTitle');
+    const msgEl = document.getElementById('confirmModalMessage');
+    const acceptBtn = document.getElementById('confirmModalAcceptBtn');
+    if (!dialog) {
+      if (typeof onConfirm === 'function') {
+        onConfirm();
+      }
+      return;
+    }
+    pendingConfirmAction = typeof onConfirm === 'function' ? onConfirm : null;
+    if (titleEl) {
+      titleEl.textContent = titleText;
+    }
+    if (msgEl) {
+      msgEl.textContent = messageText;
+    }
+    if (acceptBtn) {
+      acceptBtn.textContent = acceptLabel || 'Confirmar';
+    }
+    if (typeof dialog.showModal === 'function') {
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+    } else {
+      dialog.setAttribute('open', 'open');
+    }
+  }
+
+  /* Cierra el modal retro de confirmación y limpia la acción pendiente */
+  function closeConfirmModal() {
+    pendingConfirmAction = null;
+    const dialog = document.getElementById('confirmModal');
+    if (!dialog) {
+      return;
+    }
+    if (typeof dialog.close === 'function' && dialog.open) {
+      dialog.close();
+    } else {
+      dialog.removeAttribute('open');
+    }
+  }
+
+  /* Devuelve la definición de un motor de audio registrado por su ID */
+  function getAudioEngineMeta(engineId) {
+    const list = window.NC.AUDIO_ENGINES || [];
+    for (let i = 0; i < list.length; i += 1) {
+      if (list[i].id === engineId) {
+        return list[i];
+      }
+    }
+    return list[0] || null;
+  }
+
+  /* Construye las opciones de Audio -> Programas desde el registro escalable de motores */
+  function renderAudioEngineMenu() {
+    const listEl = document.getElementById('startMenuAudioPrograms');
+    if (!listEl) {
+      return;
+    }
+    listEl.textContent = '';
+    const engines = window.NC.AUDIO_ENGINES || [];
+    for (let i = 0; i < engines.length; i += 1) {
+      const eng = engines[i];
+      const li = document.createElement('li');
+      li.setAttribute('role', 'none');
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'w2k-menu-item';
+      btn.setAttribute('role', 'menuitem');
+      btn.setAttribute('data-open-engine', eng.id);
+
+      const icon = document.createElement('img');
+      icon.className = 'w2k-item-icon';
+      icon.src = eng.icon;
+      icon.alt = '';
+
+      const label = document.createElement('span');
+      label.className = 'w2k-item-label';
+      label.textContent = eng.menuLabel;
+
+      const status = document.createElement('span');
+      status.className = 'w2k-item-status';
+      status.textContent = '';
+
+      btn.appendChild(icon);
+      btn.appendChild(label);
+      btn.appendChild(status);
+      li.appendChild(btn);
+      listEl.appendChild(li);
+    }
+  }
+
+  /* Cierra cualquier submenú abierto manualmente dentro del menú de Inicio */
+  function collapseStartSubmenus() {
+    const branches = document.querySelectorAll('#startMenuPanel [data-submenu-branch]');
+    for (let i = 0; i < branches.length; i += 1) {
+      branches[i].classList.remove('is-open');
+      const trig = branches[i].querySelector(':scope > .w2k-menu-trigger');
+      if (trig) {
+        trig.setAttribute('aria-expanded', 'false');
+      }
+    }
+  }
+
+  /* Cierra el menú desplegable de Inicio y restaura el estado visual del botón */
+  function closeStartMenu() {
+    const panel = document.getElementById('startMenuPanel');
+    const btn = document.getElementById('btnStartMenu');
+    if (panel) {
+      panel.hidden = true;
+    }
+    if (btn) {
+      btn.setAttribute('aria-expanded', 'false');
+    }
+    collapseStartSubmenus();
+  }
+
+  /* Alterna la apertura del menú desplegable de Inicio */
+  function toggleStartMenu() {
+    const panel = document.getElementById('startMenuPanel');
+    const btn = document.getElementById('btnStartMenu');
+    if (!panel || !btn) {
+      return;
+    }
+    const willOpen = panel.hidden;
+    if (willOpen) {
+      syncDispatcherUi();
+      panel.hidden = false;
+      btn.setAttribute('aria-expanded', 'true');
+    } else {
+      closeStartMenu();
+    }
+  }
 
   /* Devuelve la lista de IDs de ventanas registradas en el escritorio */
   function getAllWindowIds() {
@@ -617,20 +767,17 @@
     winEl.style.setProperty('--win-w', Math.round(winState.width) + 'px');
   }
 
-  /* Sincroniza clases de foco, expandido, minimizado y opciones bloqueadas de FX Audio */
+  /* Sincroniza barra de tareas de ventanas abiertas y bloqueos del menú de Inicio */
   function syncDispatcherUi() {
     const state = window.NC.state;
     const ids = getAllWindowIds();
-    const fxSelect = document.getElementById('fxAudioSelect');
 
     for (let i = 0; i < ids.length; i += 1) {
       const id = ids[i];
-      const meta = WINDOW_MAP[id];
       const winEl = getWindowElement(id);
       const btnEl = getDispatcherButton(id);
-      const expandBtn = document.querySelector('[data-win-expand="' + id + '"]');
       const winState = state.windows[id];
-      const isCreated = !meta.isFx || Boolean(winState && winState.created);
+      const isCreated = Boolean(winState && winState.created);
       const isMinimized = Boolean(winState && winState.minimized);
       const isVisible = isCreated && !isMinimized;
       const isFocused = isVisible && state.focusedWindow === id;
@@ -647,17 +794,42 @@
         btnEl.classList.toggle('is-minimized', isCreated && isMinimized);
         btnEl.setAttribute('aria-pressed', isFocused ? 'true' : 'false');
       }
-      if (expandBtn && winState) {
-        expandBtn.textContent = winState.expanded ? '[=]' : '[ ]';
-      }
-      if (meta.isFx && fxSelect) {
-        const opt = fxSelect.querySelector('option[value="' + id + '"]');
-        if (opt) {
-          opt.disabled = isCreated;
-          opt.textContent = isCreated ? meta.label + ' (Abierta)' : meta.label;
+
+      const menuWinBtn = document.querySelector('#startMenuPanel [data-open-window="' + id + '"]');
+      if (menuWinBtn) {
+        menuWinBtn.disabled = isCreated;
+        let statusEl = menuWinBtn.querySelector('.w2k-item-status');
+        if (!statusEl) {
+          statusEl = document.createElement('span');
+          statusEl.className = 'w2k-item-status';
+          menuWinBtn.appendChild(statusEl);
         }
+        statusEl.textContent = isCreated ? '(Abierto)' : '';
       }
     }
+
+    const audioOpen = Boolean(state.windows.audio && state.windows.audio.created);
+    const engineBtns = document.querySelectorAll('#startMenuAudioPrograms [data-open-engine]');
+    for (let i = 0; i < engineBtns.length; i += 1) {
+      const btn = engineBtns[i];
+      const engId = btn.getAttribute('data-open-engine');
+      const isCurrentEngine = audioOpen && state.activeAudioEngine === engId;
+      btn.disabled = audioOpen;
+      const statusEl = btn.querySelector('.w2k-item-status');
+      if (statusEl) {
+        if (!audioOpen) {
+          statusEl.textContent = '';
+        } else if (isCurrentEngine) {
+          statusEl.textContent = '(Abierto)';
+        } else {
+          statusEl.textContent = '(Bloqueado)';
+        }
+      }
+      btn.title = audioOpen && !isCurrentEngine
+        ? 'Cierra el motor de audio actual con X para abrir otro'
+        : '';
+    }
+
     scheduleWorkspaceSync();
   }
 
@@ -704,24 +876,88 @@
     focusWindow(winId);
   }
 
-  /* Abre o restaura una ventana de efecto desde el selector FX Audio */
-  function openFxWindow(winId) {
+  /* Sincroniza icono, título y encabezado del motor de audio activo */
+  function applyAudioEngineHeader(engineMeta) {
+    if (!engineMeta) {
+      return;
+    }
+    WINDOW_MAP.audio.label = engineMeta.title;
+    const titleIcon = document.getElementById('audioWinTitleIcon');
+    const titleText = document.getElementById('audioWinTitleText');
+    const taskIcon = document.getElementById('taskAudioIcon');
+    const taskLabel = document.getElementById('taskAudioLabel');
+    const headingEl = document.getElementById('audioWinHeading');
+
+    if (titleIcon) {
+      titleIcon.src = engineMeta.icon;
+    }
+    if (titleText) {
+      titleText.textContent = engineMeta.title;
+    }
+    if (taskIcon) {
+      taskIcon.src = engineMeta.icon;
+    }
+    if (taskLabel) {
+      taskLabel.textContent = engineMeta.title;
+    }
+    if (headingEl) {
+      headingEl.textContent = 'Audio ';
+      const waveSpan = document.createElement('span');
+      waveSpan.className = 'fx-wave';
+      waveSpan.textContent = engineMeta.waveWord;
+      headingEl.appendChild(waveSpan);
+      initWaveElement(waveSpan);
+    }
+  }
+
+  /* Abre un motor de audio desde el menú de Inicio respetando el bloqueo de instancia única */
+  function openAudioEngine(engineId) {
+    const state = window.NC.state;
+    if (state.windows.audio && state.windows.audio.created) {
+      setStatus('Cierra primero el motor de audio actual con X para abrir otro ;)', true);
+      return;
+    }
+    const engineMeta = getAudioEngineMeta(engineId);
+    if (!engineMeta) {
+      return;
+    }
+    state.activeAudioEngine = engineMeta.id;
+    applyAudioEngineHeader(engineMeta);
+    if (window.NC.audio && typeof window.NC.audio.setAudioMode === 'function') {
+      window.NC.audio.setAudioMode(engineMeta.audioMode);
+    }
+    state.windows.audio.created = true;
+    state.windows.audio.minimized = false;
+    focusWindow('audio');
+  }
+
+  /* Abre o restaura una ventana secundaria o de efecto desde el menú de Inicio */
+  function openProgramOrFxWindow(winId) {
     const meta = WINDOW_MAP[winId];
     const winState = window.NC.state.windows[winId];
-    if (!meta || !meta.isFx || !winState) {
+    if (!meta || !winState || winId === 'audio') {
       return;
     }
     winState.created = true;
     winState.minimized = false;
     focusWindow(winId);
+    if (winId === 'video' && window.NC.video) {
+      if (typeof window.NC.video.refreshAudioSummary === 'function') {
+        window.NC.video.refreshAudioSummary();
+      }
+      if (typeof window.NC.video.drawFrame === 'function') {
+        window.requestAnimationFrame(function () {
+          window.NC.video.drawFrame();
+        });
+      }
+    }
   }
 
-  /* Cierra definitivamente una ventana FX y libera su opción en el selector sin apagar el efecto */
-  function closeFxWindow(winId) {
+  /* Cierra inmediatamente una ventana, la quita de la barra superior y pasa el foco */
+  function closeWindowImmediate(winId) {
     const state = window.NC.state;
-    const meta = WINDOW_MAP[winId];
     const winState = state.windows[winId];
-    if (!meta || !meta.isFx || !winState) {
+    if (!winState) {
       return;
     }
     winState.created = false;
@@ -734,8 +970,7 @@
       let nextFocus = '';
       for (let i = 0; i < ids.length; i += 1) {
         const candidate = state.windows[ids[i]];
-        const candidateMeta = WINDOW_MAP[ids[i]];
-        if (candidate && (!candidateMeta.isFx || candidate.created) && !candidate.minimized) {
+        if (candidate && candidate.created && !candidate.minimized) {
           nextFocus = ids[i];
           break;
         }
@@ -748,11 +983,197 @@
     syncDispatcherUi();
   }
 
+  /* Gestiona el clic en X pidiendo confirmación en ventanas FX o cerrando motores */
+  function requestCloseWindow(winId) {
+    const state = window.NC.state;
+    const meta = WINDOW_MAP[winId];
+    const winState = state.windows[winId];
+    if (!meta || !winState || !winState.created) {
+      return;
+    }
+
+    if (meta.isFx) {
+      openConfirmModal(
+        'Cerrar efecto - ' + meta.label,
+        'Si cierras esta ventana se quitará y desactivará el efecto ' + meta.label + ' en el motor de audio. ¿Quieres cerrarla?',
+        'Quitar efecto',
+        function () {
+          if (window.NC.audio && typeof window.NC.audio.setEffectEnabled === 'function') {
+            window.NC.audio.setEffectEnabled(meta.fxKey, false);
+          }
+          closeWindowImmediate(winId);
+          setStatus('Efecto ' + meta.label + ' desactivado y cerrado ;)', false);
+        }
+      );
+      return;
+    }
+
+    if (winId === 'audio') {
+      if (window.NC.audio && typeof window.NC.audio.stop === 'function') {
+        window.NC.audio.stop(true);
+      }
+      if (
+        state.activeAudioEngine === 'slowed_reverb' &&
+        (!state.windows['fx-reverb'] || !state.windows['fx-reverb'].created) &&
+        window.NC.audio &&
+        typeof window.NC.audio.setEffectEnabled === 'function'
+      ) {
+        window.NC.audio.setEffectEnabled('reverb', false);
+      }
+      closeWindowImmediate('audio');
+      setStatus('Motor de audio cerrado. Ya puedes elegir otro en Inicio -> Audio -> Programas :D', false);
+      return;
+    }
+
+    if (winId === 'video') {
+      if (state.isRecordingVideo) {
+        setStatus('Espera a que termine la grabación o cancélala antes de cerrar Video.exe ;)', true);
+        return;
+      }
+      if (window.NC.video && typeof window.NC.video.stopPreview === 'function') {
+        window.NC.video.stopPreview();
+      }
+      closeWindowImmediate('video');
+      setStatus('Video.exe cerrado ;)', false);
+    }
+  }
+
+  /* Comprueba si hay audio, imagen o efectos cargados antes de limpiar la instancia */
+  function hasLoadedInstanceData() {
+    const s = window.NC.state;
+    return Boolean(
+      s.audioBuffer ||
+      s.videoCustomBuffer ||
+      s.selectedImage ||
+      s.reverbEnabled || s.reverbMix > 0 ||
+      s.bassEnabled || s.bassBoost > 0 ||
+      s.delayEnabled || s.delayMix > 0 ||
+      s.overdriveEnabled || s.overdriveMix > 0
+    );
+  }
+
+  /* Limpia pistas, imágenes y efectos de la instancia actual conservando ventanas principales */
+  function resetInstanceData() {
+    const state = window.NC.state;
+    if (state.isRecordingVideo) {
+      setStatus('Cancela primero la grabación en curso antes de hacer Reset ;)', true);
+      return;
+    }
+    if (window.NC.audio && typeof window.NC.audio.stop === 'function') {
+      window.NC.audio.stop(true);
+    }
+    if (window.NC.video && typeof window.NC.video.stopPreview === 'function') {
+      window.NC.video.stopPreview();
+    }
+
+    state.audioBuffer = null;
+    state.audioFileName = '';
+    state.bufferOffset = 0;
+    state.isPaused = false;
+    state.wavNameEdited = false;
+    state.isMuted = false;
+
+    const audioInput = document.getElementById('audioFileInput');
+    if (audioInput) {
+      audioInput.value = '';
+    }
+    const fileNameEl = document.getElementById('audioFileName');
+    if (fileNameEl) {
+      fileNameEl.textContent = 'Ninguno cargado todavía';
+    }
+
+    if (window.NC.audio) {
+      window.NC.audio.setVolume(100);
+      if (window.NC.ui.volumeController) {
+        window.NC.ui.volumeController.syncValue(100);
+      }
+      window.NC.audio.resetAdvancedControls();
+    }
+
+    const fxIds = ['fx-reverb', 'fx-bass', 'fx-delay', 'fx-overdrive'];
+    for (let i = 0; i < fxIds.length; i += 1) {
+      if (state.windows[fxIds[i]]) {
+        state.windows[fxIds[i]].created = false;
+        state.windows[fxIds[i]].minimized = false;
+      }
+    }
+
+    if (state.windows.audio && state.windows.audio.created && window.NC.audio) {
+      const eng = getAudioEngineMeta(state.activeAudioEngine);
+      state.playbackRate = 1.0;
+      window.NC.audio.setAudioMode(eng ? eng.audioMode : 'nightcore');
+    } else {
+      state.playbackRate = 1.0;
+      if (window.NC.ui.rateController) {
+        window.NC.ui.rateController.syncValue(1.0);
+      }
+    }
+
+    const wavInput = document.getElementById('wavFileNameInput');
+    if (wavInput) {
+      wavInput.value = buildNightcoreOutputName('', state.audioMode);
+    }
+
+    if (state.localImageUrl) {
+      window.NC.resources.revokeUrlSafe(state.localImageUrl);
+      state.localImageUrl = null;
+    }
+    state.selectedImage = null;
+    state.selectedImageLabel = 'Ninguna';
+    state.canvasTainted = false;
+    state.videoCustomBuffer = null;
+    state.videoCustomName = '';
+    state.videoNameEdited = false;
+
+    const localImgInput = document.getElementById('localImageInput');
+    if (localImgInput) {
+      localImgInput.value = '';
+    }
+    const videoAudInput = document.getElementById('videoAudioInput');
+    if (videoAudInput) {
+      videoAudInput.value = '';
+    }
+    const selectedInfo = document.getElementById('selectedImageInfo');
+    if (selectedInfo) {
+      selectedInfo.textContent = 'Ninguno';
+    }
+
+    if (window.NC.video) {
+      window.NC.video.resetAdvancedControls();
+      window.NC.video.refreshAudioSummary();
+      window.NC.video.syncSuggestedVideoName(true);
+      window.NC.video.drawFrame();
+    }
+    if (window.NC.audio) {
+      window.NC.audio.updateAudioUi();
+    }
+
+    syncDispatcherUi();
+    setStatus('Instancia reiniciada desde cero y lista para otro temazo :D', false, 'happy');
+  }
+
+  /* Pide confirmación si hay datos cargados antes de limpiar la instancia */
+  function requestInstanceReset() {
+    closeStartMenu();
+    if (!hasLoadedInstanceData()) {
+      resetInstanceData();
+      return;
+    }
+    openConfirmModal(
+      'Reiniciar instancia',
+      'Tienes audio, fondo o efectos cargados ahora mismo. ¿Quieres limpiar todos los datos de esta sesión?',
+      'Reiniciar todo',
+      function () {
+        resetInstanceData();
+      }
+    );
+  }
+
   /* Minimiza una ventana conservando su contenido y pasando el foco si otra está abierta */
   function minimizeWindow(winId) {
     const state = window.NC.state;
     const winState = state.windows[winId];
-    if (!winState) {
+    if (!winState || !winState.created) {
       return;
     }
     winState.minimized = true;
@@ -761,8 +1182,7 @@
       let nextFocus = '';
       for (let i = 0; i < ids.length; i += 1) {
         const candidate = state.windows[ids[i]];
-        const candidateMeta = WINDOW_MAP[ids[i]];
-        if (ids[i] !== winId && candidate && (!candidateMeta.isFx || candidate.created) && !candidate.minimized) {
+        if (ids[i] !== winId && candidate && candidate.created && !candidate.minimized) {
           nextFocus = ids[i];
           break;
         }
@@ -789,51 +1209,6 @@
     } else {
       minimizeWindow(winId);
     }
-  }
-
-  /* Expande o restaura el ancho de una ventana sin recrear el buffer del canvas */
-  function toggleExpandWindow(winId) {
-    const state = window.NC.state;
-    const winState = state.windows[winId];
-    const desk = document.getElementById('desktopWorkspace');
-    if (!winState || !desk) {
-      return;
-    }
-
-    if (winState.minimized) {
-      winState.minimized = false;
-    }
-
-    if (!winState.expanded) {
-      winState.savedBounds = {
-        x: winState.x,
-        y: winState.y,
-        width: winState.width
-      };
-      winState.expanded = true;
-      winState.x = 8;
-      winState.width = Math.max(360, (desk.clientWidth || window.innerWidth || 960) - 16);
-    } else {
-      const saved = winState.savedBounds;
-      winState.expanded = false;
-      winState.savedBounds = null;
-      if (saved) {
-        winState.x = saved.x;
-        winState.y = saved.y;
-        winState.width = saved.width;
-      }
-      clampWindowToDesk(winId);
-    }
-
-    state.zCounter += 1;
-    const winEl = getWindowElement(winId);
-    if (winEl) {
-      winEl.style.zIndex = String(state.zCounter);
-    }
-    state.focusedWindow = winId;
-    state.activeTab = winId;
-    applyWindowGeometry(winId);
-    syncDispatcherUi();
   }
 
   /* Restablece la posición y ancho en cascada de todas las ventanas creadas */
@@ -873,14 +1248,6 @@
   function bindWindowDragging() {
     const titlebars = document.querySelectorAll('.w2k-titlebar[data-drag-window]');
     for (let i = 0; i < titlebars.length; i += 1) {
-      titlebars[i].addEventListener('dblclick', function (ev) {
-        if (ev.target.closest('button')) {
-          return;
-        }
-        const winId = ev.currentTarget.getAttribute('data-drag-window');
-        toggleExpandWindow(winId);
-      });
-
       titlebars[i].addEventListener('pointerdown', function (ev) {
         if (ev.button !== 0 || ev.target.closest('button')) {
           return;
@@ -1037,7 +1404,28 @@
     }
   }
 
-  /* Mantiene compatibilidad de switchTab delegando en el dispatcher de ventanas */
+  /* Actualiza los botones de presets rápidos de velocidad según el modo de audio */
+  function renderRatePresets(mode) {
+    const container = document.getElementById('ratePresetButtons');
+    if (!container) {
+      return;
+    }
+    const rates = mode === 'slowed_reverb'
+      ? ['0.90', '0.85', '0.80', '0.75']
+      : ['1.05', '1.10', '1.20', '1.25', '1.30', '1.40'];
+    container.textContent = '';
+    for (let i = 0; i < rates.length; i += 1) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'rate-preset';
+      btn.setAttribute('data-rate', rates[i]);
+      btn.textContent = rates[i] + 'x';
+      container.appendChild(btn);
+      if (i < rates.length - 1) {
+        container.appendChild(document.createTextNode(' '));
+      }
+    }
+  }
   function switchTab(targetTab) {
     restoreWindow(targetTab === 'video' ? 'video' : 'audio');
   }
@@ -1046,31 +1434,101 @@
   function bindEvents() {
     const state = window.NC.state;
 
+    renderAudioEngineMenu();
+
     const ids = getAllWindowIds();
     for (let i = 0; i < ids.length; i += 1) {
       const id = ids[i];
       const btn = getDispatcherButton(id);
       if (btn) {
         btn.addEventListener('click', function () {
+          closeStartMenu();
           toggleWindow(id);
         });
       }
     }
 
-    const fxAudioSelect = document.getElementById('fxAudioSelect');
-    if (fxAudioSelect) {
-      fxAudioSelect.addEventListener('change', function (ev) {
-        const targetWinId = ev.target.value;
-        if (targetWinId) {
-          openFxWindow(targetWinId);
-          ev.target.value = '';
+    const btnStartMenu = document.getElementById('btnStartMenu');
+    if (btnStartMenu) {
+      btnStartMenu.addEventListener('click', function () {
+        toggleStartMenu();
+      });
+    }
+
+    const btnInstanceReset = document.getElementById('btnInstanceReset');
+    if (btnInstanceReset) {
+      btnInstanceReset.addEventListener('click', function () {
+        requestInstanceReset();
+      });
+    }
+
+    const startMenuPanel = document.getElementById('startMenuPanel');
+    if (startMenuPanel) {
+      startMenuPanel.addEventListener('click', function (ev) {
+        const triggerBtn = ev.target.closest('.w2k-menu-trigger');
+        if (triggerBtn) {
+          const branch = triggerBtn.parentElement;
+          if (branch && branch.hasAttribute('data-submenu-branch')) {
+            const wasOpen = branch.classList.contains('is-open');
+            const siblings = branch.parentElement ? branch.parentElement.querySelectorAll(':scope > [data-submenu-branch]') : [];
+            for (let s = 0; s < siblings.length; s += 1) {
+              siblings[s].classList.remove('is-open');
+              const sibTrig = siblings[s].querySelector(':scope > .w2k-menu-trigger');
+              if (sibTrig) {
+                sibTrig.setAttribute('aria-expanded', 'false');
+              }
+            }
+            branch.classList.toggle('is-open', !wasOpen);
+            triggerBtn.setAttribute('aria-expanded', !wasOpen ? 'true' : 'false');
+          }
+          return;
+        }
+
+        const engineBtn = ev.target.closest('[data-open-engine]');
+        if (engineBtn && !engineBtn.disabled) {
+          const engId = engineBtn.getAttribute('data-open-engine');
+          closeStartMenu();
+          openAudioEngine(engId);
+          return;
+        }
+
+        const winBtn = ev.target.closest('[data-open-window]');
+        if (winBtn && !winBtn.disabled) {
+          const targetWinId = winBtn.getAttribute('data-open-window');
+          closeStartMenu();
+          openProgramOrFxWindow(targetWinId);
         }
       });
     }
 
-    document.getElementById('btnResetWindows').addEventListener('click', function () {
-      resetWindowsLayout();
+    document.addEventListener('pointerdown', function (ev) {
+      const startWrap = document.getElementById('startMenuWrap');
+      const panel = document.getElementById('startMenuPanel');
+      if (panel && !panel.hidden && startWrap && !startWrap.contains(ev.target)) {
+        closeStartMenu();
+      }
     });
+
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') {
+        const panel = document.getElementById('startMenuPanel');
+        if (panel && !panel.hidden) {
+          closeStartMenu();
+          const startBtn = document.getElementById('btnStartMenu');
+          if (startBtn) {
+            startBtn.focus();
+          }
+        }
+      }
+    });
+
+    const btnResetWindows = document.getElementById('btnResetWindows');
+    if (btnResetWindows) {
+      btnResetWindows.addEventListener('click', function () {
+        closeStartMenu();
+        resetWindowsLayout();
+      });
+    }
 
     const minButtons = document.querySelectorAll('[data-win-minimize]');
     for (let i = 0; i < minButtons.length; i += 1) {
@@ -1084,15 +1542,25 @@
     for (let i = 0; i < closeButtons.length; i += 1) {
       closeButtons[i].addEventListener('click', function (ev) {
         const winId = ev.currentTarget.getAttribute('data-win-close');
-        closeFxWindow(winId);
+        requestCloseWindow(winId);
       });
     }
 
-    const expandButtons = document.querySelectorAll('[data-win-expand]');
-    for (let i = 0; i < expandButtons.length; i += 1) {
-      expandButtons[i].addEventListener('click', function (ev) {
-        const winId = ev.currentTarget.getAttribute('data-win-expand');
-        toggleExpandWindow(winId);
+    const confirmAcceptBtn = document.getElementById('confirmModalAcceptBtn');
+    if (confirmAcceptBtn) {
+      confirmAcceptBtn.addEventListener('click', function () {
+        const action = pendingConfirmAction;
+        closeConfirmModal();
+        if (typeof action === 'function') {
+          action();
+        }
+      });
+    }
+
+    const confirmCancelBtn = document.getElementById('confirmModalCancelBtn');
+    if (confirmCancelBtn) {
+      confirmCancelBtn.addEventListener('click', function () {
+        closeConfirmModal();
       });
     }
 
@@ -1101,7 +1569,6 @@
       windowSections[i].addEventListener('pointerdown', function (ev) {
         if (
           ev.target.closest('[data-win-minimize]') ||
-          ev.target.closest('[data-win-expand]') ||
           ev.target.closest('[data-win-close]') ||
           ev.target.closest('.w2k-titlebar') ||
           ev.target.closest('.w2k-resize-grip')
@@ -1448,10 +1915,14 @@
       }
     });
 
-    const presetButtons = document.querySelectorAll('.rate-preset');
-    for (let i = 0; i < presetButtons.length; i += 1) {
-      presetButtons[i].addEventListener('click', function (ev) {
-        const rate = Number(ev.currentTarget.getAttribute('data-rate'));
+    const ratePresetButtons = document.getElementById('ratePresetButtons');
+    if (ratePresetButtons) {
+      ratePresetButtons.addEventListener('click', function (ev) {
+        const btn = ev.target.closest('.rate-preset');
+        if (!btn) {
+          return;
+        }
+        const rate = Number(btn.getAttribute('data-rate'));
         if (window.NC.audio) {
           window.NC.audio.setRate(rate);
           rateController.syncValue(rate);
@@ -1526,9 +1997,9 @@
       const subCfg = fxSubSliders[i];
       const subEl = document.getElementById(subCfg.id);
       if (subEl) {
-        syncSliderFill(subEl, 'precision');
+        syncSliderFill(subEl, 'steps');
         subEl.addEventListener('input', function (ev) {
-          syncSliderFill(ev.target, 'precision');
+          syncSliderFill(ev.target, 'steps');
           if (window.NC.audio && typeof window.NC.audio.setEffectParam === 'function') {
             window.NC.audio.setEffectParam(subCfg.key, Number(ev.target.value));
           }
@@ -1737,7 +2208,7 @@
     initPageTextAnimations(document);
     const params = new URLSearchParams(window.location.search);
     if (params.get('tab') === 'video') {
-      restoreWindow('video');
+      openProgramOrFxWindow('video');
     }
     setStatus('Bienvenido bro :D Sube un temazo para empezar.', false, 'happy');
   }
@@ -1752,6 +2223,7 @@
     initWaveElement: initWaveElement,
     createDualSliderController: createDualSliderController,
     syncSliderFill: syncSliderFill,
+    renderRatePresets: renderRatePresets,
     openModal: openModal,
     updateModal: updateModal,
     finishModal: finishModal,
@@ -1763,7 +2235,9 @@
       minimizeWindow: minimizeWindow,
       restoreWindow: restoreWindow,
       toggleWindow: toggleWindow,
-      toggleExpandWindow: toggleExpandWindow,
+      openAudioEngine: openAudioEngine,
+      openProgramOrFxWindow: openProgramOrFxWindow,
+      requestCloseWindow: requestCloseWindow,
       resetWindowsLayout: resetWindowsLayout,
       syncDispatcherUi: syncDispatcherUi,
       scheduleWorkspaceSync: scheduleWorkspaceSync

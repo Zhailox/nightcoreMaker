@@ -6,6 +6,7 @@
   let activeGainNode = null;
   let activeEffectsChain = null;
   let playbackTimerId = null;
+  let isStartingPlayback = false;
 
   const reverbImpulseCache = new Map();
   let overdriveCurveCache = null;
@@ -214,7 +215,7 @@
     return Math.max(reverbTail, delayTail);
   }
 
-  /* Desconecta un nodo Web Audio de forma segura */
+  /* Desconecta un nodo Web Audio ignorando si ya estaba desconectado */
   function safeDisconnect(node) {
     if (!node) {
       return;
@@ -222,7 +223,23 @@
     try {
       node.disconnect();
     } catch (err) {
-      console.warn('Nodo ya desconectado:', err);
+      if (err && err.name !== 'InvalidAccessError') {
+        console.warn('Error inesperado al desconectar nodo:', err);
+      }
+    }
+  }
+
+  /* Desconecta un nodo origen de un destino específico de forma idempotente */
+  function safeDisconnectTarget(sourceNode, destNode) {
+    if (!sourceNode || !destNode) {
+      return;
+    }
+    try {
+      sourceNode.disconnect(destNode);
+    } catch (err) {
+      if (err && err.name !== 'InvalidAccessError') {
+        console.warn('Error inesperado al desconectar destino:', err);
+      }
     }
   }
 
@@ -296,18 +313,13 @@
     let delayLp = null;
     let delayFeedback = null;
     let delayWetGain = null;
+    let disposed = false;
 
     /* Desconecta y libera la rama de overdrive si está apagada */
     function releaseOverdrive() {
-      if (driveGain) {
-        try {
-          bassCompGain.disconnect(driveGain);
-        } catch (err) {
-          console.warn('BassComp ya desconectado de overdrive:', err);
-        }
-        safeDisconnect(driveGain);
-        driveGain = null;
-      }
+      safeDisconnectTarget(bassCompGain, driveGain);
+      safeDisconnect(driveGain);
+      driveGain = null;
       if (waveShaper) {
         safeDisconnect(waveShaper);
         waveShaper.curve = null;
@@ -323,15 +335,9 @@
 
     /* Desconecta y libera la rama de reverberación y sus filtros */
     function releaseConvolver() {
-      if (reverbPreDelay) {
-        try {
-          preFxBus.disconnect(reverbPreDelay);
-        } catch (err) {
-          console.warn('Bus ya desconectado de preDelay:', err);
-        }
-        safeDisconnect(reverbPreDelay);
-        reverbPreDelay = null;
-      }
+      safeDisconnectTarget(preFxBus, reverbPreDelay);
+      safeDisconnect(reverbPreDelay);
+      reverbPreDelay = null;
       if (convolver) {
         safeDisconnect(convolver);
         convolver.buffer = null;
@@ -348,15 +354,9 @@
 
     /* Desconecta y libera el DelayNode y su lazo de retroalimentación */
     function releaseDelay() {
-      if (delayNode) {
-        try {
-          preFxBus.disconnect(delayNode);
-        } catch (err) {
-          console.warn('Bus ya desconectado del delay:', err);
-        }
-        safeDisconnect(delayNode);
-        delayNode = null;
-      }
+      safeDisconnectTarget(preFxBus, delayNode);
+      safeDisconnect(delayNode);
+      delayNode = null;
       safeDisconnect(delayLp);
       safeDisconnect(delayFeedback);
       safeDisconnect(delayWetGain);
@@ -530,6 +530,9 @@
 
     /* Actualiza uno o varios parámetros de efectos con transición suave */
     function updateParams(patch, immediate) {
+      if (disposed) {
+        return;
+      }
       if (patch && typeof patch === 'object') {
         const keys = Object.keys(patch);
         for (let i = 0; i < keys.length; i += 1) {
@@ -544,16 +547,16 @@
 
     updateParams(null, true);
 
-    /* Desconecta y libera todos los nodos internos de la cadena de efectos */
+    /* Desconecta y libera todos los nodos internos de la cadena de efectos de forma idempotente */
     function dispose() {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
       releaseConvolver();
       releaseDelay();
       releaseOverdrive();
-      try {
-        inputNode.disconnect(bassFilter);
-      } catch (err) {
-        console.warn('Input ya desconectado de bassFilter:', err);
-      }
+      safeDisconnectTarget(inputNode, bassFilter);
       safeDisconnect(bassFilter);
       safeDisconnect(bassCompGain);
       safeDisconnect(shaperDryGain);
@@ -690,30 +693,24 @@
       window.clearInterval(playbackTimerId);
       playbackTimerId = null;
     }
+    if (activeEffectsChain) {
+      activeEffectsChain.dispose();
+      activeEffectsChain = null;
+    }
     if (activeSourceNode) {
       activeSourceNode.onended = null;
       try {
         activeSourceNode.stop();
       } catch (err) {
-        console.warn('Source ya detenido:', err);
+        if (err && err.name !== 'InvalidStateError') {
+          console.warn('Error inesperado al detener source:', err);
+        }
       }
-      try {
-        activeSourceNode.disconnect();
-      } catch (err) {
-        console.warn('Source ya desconectado:', err);
-      }
+      safeDisconnect(activeSourceNode);
       activeSourceNode = null;
     }
-    if (activeEffectsChain) {
-      activeEffectsChain.dispose();
-      activeEffectsChain = null;
-    }
     if (activeGainNode) {
-      try {
-        activeGainNode.disconnect();
-      } catch (err) {
-        console.warn('Gain ya desconectado:', err);
-      }
+      safeDisconnect(activeGainNode);
       activeGainNode = null;
     }
   }
@@ -741,7 +738,7 @@
 
       const wavInput = document.getElementById('wavFileNameInput');
       if (wavInput) {
-        wavInput.value = ui.buildNightcoreOutputName(file.name);
+        wavInput.value = ui.buildNightcoreOutputName(file.name, state.audioMode);
       }
 
       updateAudioUi();
@@ -769,7 +766,7 @@
     const wavInput = document.getElementById('wavFileNameInput');
     state.wavNameEdited = false;
     if (wavInput) {
-      wavInput.value = ui.buildNightcoreOutputName(state.audioFileName);
+      wavInput.value = ui.buildNightcoreOutputName(state.audioFileName, state.audioMode);
     }
     ui.setStatus('Listo bro, volvimos a poner el nombre sugerido de la canción :D', false);
   }
@@ -786,10 +783,11 @@
     if (state.isVideoPreviewing && window.NC.video && typeof window.NC.video.stopPreview === 'function') {
       window.NC.video.stopPreview();
     }
-    if (state.isPlaying) {
+    if (state.isPlaying || isStartingPlayback) {
       return;
     }
 
+    isStartingPlayback = true;
     try {
       const ctx = await ensureAudioContext();
       clearActivePlaybackNodes();
@@ -837,6 +835,8 @@
       clearActivePlaybackNodes();
       state.isPlaying = false;
       ui.setStatus('Uy, no pudimos reproducir la canción ahora mismo x_x Prueba darle a Reproducir otra vez o sube otro archivo.', true);
+    } finally {
+      isStartingPlayback = false;
     }
   }
 
@@ -869,10 +869,100 @@
     }
   }
 
-  /* Cambia la velocidad Nightcore en vivo sin perder la posición actual */
+  /* Cambia entre Nightcore y Slowed + Reverb ajustando rango, presets, reverb y nombre */
+  function setAudioMode(nextMode) {
+    const state = window.NC.state;
+    const ui = window.NC.ui;
+    const normalizedMode = nextMode === 'slowed_reverb' ? 'slowed_reverb' : 'nightcore';
+    state.audioMode = normalizedMode;
+
+    const modeSelect = document.getElementById('audioModeSelect');
+    if (modeSelect && modeSelect.value !== normalizedMode) {
+      modeSelect.value = normalizedMode;
+    }
+
+    const adjLabel = document.getElementById('audioAdjDurationLabel');
+    if (adjLabel) {
+      adjLabel.textContent = normalizedMode === 'slowed_reverb'
+        ? 'Duración estimada Slowed:'
+        : 'Duración estimada Nightcore:';
+    }
+
+    if (typeof ui.renderRatePresets === 'function') {
+      ui.renderRatePresets(normalizedMode);
+    }
+
+    let targetRate = state.playbackRate;
+    if (normalizedMode === 'slowed_reverb') {
+      targetRate = state.playbackRate >= 1.0 ? 0.85 : Math.max(0.65, state.playbackRate);
+      if (ui.rateController && typeof ui.rateController.setBounds === 'function') {
+        ui.rateController.setBounds(0.65, 1.0, targetRate);
+      }
+      setRate(targetRate);
+
+      const nextMix = state.reverbMix > 0 ? state.reverbMix : 40;
+      const slowedPatch = {
+        reverbEnabled: true,
+        reverbMix: nextMix,
+        reverbDecay: 2.8,
+        reverbPreDelayMs: 20,
+        reverbLowpassHz: 6000
+      };
+      state.reverbEnabled = true;
+      state.reverbMix = nextMix;
+      state.reverbDecay = 2.8;
+      state.reverbPreDelayMs = 20;
+      state.reverbLowpassHz = 6000;
+
+      const subMap = {
+        reverbDecaySlider: 2.8,
+        reverbPreDelaySlider: 20,
+        reverbLowpassSlider: 6000
+      };
+      const subIds = Object.keys(subMap);
+      for (let i = 0; i < subIds.length; i += 1) {
+        const el = document.getElementById(subIds[i]);
+        if (el) {
+          el.value = String(subMap[subIds[i]]);
+          if (typeof ui.syncSliderFill === 'function') {
+            ui.syncSliderFill(el, 'steps');
+          }
+        }
+      }
+      if (ui.reverbController) {
+        ui.reverbController.syncValue(nextMix);
+      }
+      syncActiveChainPatch(slowedPatch);
+    } else {
+      targetRate = Math.max(1.0, Math.min(1.5, state.playbackRate));
+      if (ui.rateController && typeof ui.rateController.setBounds === 'function') {
+        ui.rateController.setBounds(1.0, 1.5, targetRate);
+      }
+      setRate(targetRate);
+    }
+
+    const wavInput = document.getElementById('wavFileNameInput');
+    if (wavInput && !state.wavNameEdited) {
+      wavInput.value = ui.buildNightcoreOutputName(state.audioFileName, normalizedMode);
+    }
+    if (window.NC.video && typeof window.NC.video.syncSuggestedVideoName === 'function') {
+      window.NC.video.syncSuggestedVideoName(false);
+    }
+
+    ui.setStatus(
+      normalizedMode === 'slowed_reverb'
+        ? 'Modo Slowed + Reverb activado con eco limpio :D'
+        : 'Modo Nightcore clásico activado :D',
+      false
+    );
+  }
+
+  /* Cambia la velocidad respetando el rango del modo activo sin perder la posición */
   function setRate(newRate) {
     const state = window.NC.state;
-    const clamped = Math.min(1.5, Math.max(1.0, Number(newRate)));
+    const minRate = state.audioMode === 'slowed_reverb' ? 0.65 : 1.0;
+    const maxRate = state.audioMode === 'slowed_reverb' ? 1.0 : 1.5;
+    const clamped = Math.min(maxRate, Math.max(minRate, Number(newRate)));
     if (!Number.isFinite(clamped)) {
       return;
     }
@@ -1047,7 +1137,7 @@
       if (el) {
         el.value = String(preset.sliders[sliderIds[i]]);
         if (typeof ui.syncSliderFill === 'function') {
-          ui.syncSliderFill(el, 'precision');
+          ui.syncSliderFill(el, 'steps');
         }
       }
     }
@@ -1145,10 +1235,11 @@
 
       offlineSource.start(0);
 
+      const modeLabel = state.audioMode === 'slowed_reverb' ? 'Slowed + Reverb' : 'Nightcore';
       ui.updateModal(
-        'Paso 2/3: Aplicando el toque Nightcore...',
+        'Paso 2/3: Aplicando el toque ' + modeLabel + '...',
         25,
-        'Acelerando tu temazo a ' + rate.toFixed(2) + 'x' + (useEffects ? ' con tus efectos de audio' : '') + ' :3'
+        'Procesando tu temazo a ' + rate.toFixed(2) + 'x' + (useEffects ? ' con tus efectos de audio' : '') + ' :3'
       );
       await yieldToBrowser();
       if (cancelled) {
@@ -1264,6 +1355,7 @@
     pause: pause,
     stop: stop,
     setRate: setRate,
+    setAudioMode: setAudioMode,
     setVolume: setVolume,
     toggleMute: toggleMute,
     setReverbMix: setReverbMix,

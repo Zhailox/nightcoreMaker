@@ -447,11 +447,19 @@
     const objectUrl = URL.createObjectURL(blob);
     window.NC.resources.registerTempObjectUrl(objectUrl, 0);
     state.localImageUrl = objectUrl;
-    const proxiedImg = await loadHtmlImage(objectUrl, false);
-    if (!isImageCanvasClean(proxiedImg)) {
-      return { img: null, error: 'No pudimos preparar esa imagen para el lienzo.' };
+    try {
+      const proxiedImg = await loadHtmlImage(objectUrl, false);
+      if (!isImageCanvasClean(proxiedImg)) {
+        window.NC.resources.revokeUrlSafe(objectUrl);
+        state.localImageUrl = null;
+        return { img: null, error: 'No pudimos preparar esa imagen para el lienzo.' };
+      }
+      return { img: proxiedImg, error: null };
+    } catch (imgErr) {
+      window.NC.resources.revokeUrlSafe(objectUrl);
+      state.localImageUrl = null;
+      return { img: null, error: 'No pudimos decodificar la imagen descargada.' };
     }
-    return { img: proxiedImg, error: null };
   }
 
   /* Selecciona un wallpaper de Wallhaven usando api/proxy.php en HTTP/HTTPS */

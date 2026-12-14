@@ -142,12 +142,13 @@
     }
 
     const effectiveRate = state.videoUseTab1Rate ? state.playbackRate : 1.0;
+    const modeTag = state.audioMode === 'slowed_reverb' ? 'Slowed + Reverb' : 'Nightcore';
     return {
       buffer: state.audioBuffer,
       rate: effectiveRate,
       useTab1Effects: state.videoUseTab1Rate,
       label: state.audioBuffer
-        ? state.audioFileName + ' (reutilizado a ' + effectiveRate.toFixed(2) + 'x)'
+        ? state.audioFileName + ' (' + (state.videoUseTab1Rate ? modeTag + ' a ' : '') + effectiveRate.toFixed(2) + 'x)'
         : 'Usando el de Pestaña 1 (ninguno cargado todavía)'
     };
   }
@@ -176,10 +177,11 @@
     }
 
     const sourceName = state.videoAudioMode === 'custom' ? state.videoCustomName : state.audioFileName;
+    const effectiveMode = (state.videoAudioMode === 'reuse' && state.videoUseTab1Rate) ? state.audioMode : 'nightcore';
     if (sourceName) {
-      inputEl.value = ui.buildNightcoreOutputName(sourceName);
+      inputEl.value = ui.buildNightcoreOutputName(sourceName, effectiveMode);
     } else if (forceReset) {
-      inputEl.value = 'nightcore - mi cancion';
+      inputEl.value = effectiveMode === 'slowed_reverb' ? 'slowed + reverb - mi cancion' : 'nightcore - mi cancion';
     }
 
     if (forceReset) {
@@ -477,7 +479,7 @@ async function getSupportedVideoDecoding() {
     if (hasHardwareAV1) {
       return 'av01';
     } else if (hasHardwareVP9) {
-      return 'vp'; // Coincide tanto con vp9 como con vp09
+      return 'vp';
     } else {
       return 'vp8';
     }
@@ -500,10 +502,8 @@ async function initSupportedVideoFormats() {
     autoOpt.value = 'auto';
 
     if (supported.length > 0) {
-      // Busca el códec ideal por hardware; si no está disponible para grabar, toma el primero [0]
       const bf = supported.find(item => item.mime.includes(preferredCodec)) || supported[0];
       autoOpt.textContent = 'Automático (' + bf.label + ')';
-      // Guardamos el mime real elegido en un atributo data por si lo necesitas al grabar
       autoOpt.dataset.resolvedMime = bf.mime;
     } else {
       autoOpt.textContent = 'Este navegador no puede grabar video todavía';
@@ -839,23 +839,27 @@ async function initSupportedVideoFormats() {
       window.cancelAnimationFrame(previewRafId);
       previewRafId = null;
     }
+    if (previewEffects) {
+      previewEffects.dispose();
+      previewEffects = null;
+    }
     if (previewSource) {
       previewSource.onended = null;
       try {
         previewSource.stop();
       } catch (err) {
-        console.warn('Preview source ya detenido:', err);
+        if (err && err.name !== 'InvalidStateError') {
+          console.warn('Error deteniendo preview source:', err);
+        }
       }
       try {
         previewSource.disconnect();
       } catch (err) {
-        console.warn('Preview source ya desconectado:', err);
+        if (err && err.name !== 'InvalidAccessError') {
+          console.warn('Error desconectando preview source:', err);
+        }
       }
       previewSource = null;
-    }
-    if (previewEffects) {
-      previewEffects.dispose();
-      previewEffects = null;
     }
     if (previewAnalyser) {
       try {
@@ -968,23 +972,27 @@ async function initSupportedVideoFormats() {
       window.clearInterval(recordProgressTimerId);
       recordProgressTimerId = null;
     }
+    if (activeRecordEffects) {
+      activeRecordEffects.dispose();
+      activeRecordEffects = null;
+    }
     if (activeRecordSource) {
       activeRecordSource.onended = null;
       try {
         activeRecordSource.stop();
       } catch (err) {
-        console.warn('Record source ya detenido:', err);
+        if (err && err.name !== 'InvalidStateError') {
+          console.warn('Error deteniendo record source:', err);
+        }
       }
       try {
         activeRecordSource.disconnect();
       } catch (err) {
-        console.warn('Record source ya desconectado:', err);
+        if (err && err.name !== 'InvalidAccessError') {
+          console.warn('Error desconectando record source:', err);
+        }
       }
       activeRecordSource = null;
-    }
-    if (activeRecordEffects) {
-      activeRecordEffects.dispose();
-      activeRecordEffects = null;
     }
     if (activeRecordAnalyser) {
       try {

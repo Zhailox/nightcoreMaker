@@ -20,45 +20,139 @@
   <!-- Capa decorativa fija con el fondo WebP comprimido -->
   <div class="retro-collage-decor" aria-hidden="true"></div>
 
-  <!-- Cabecera con marca W2K y dispatcher de ventanas -->
+  <!-- Cabecera estilo barra de tareas con botón chibi de Inicio y ventanas abiertas -->
   <header class="w2k-shell-header">
-    <h1 class="w2k-brand-title"><span class="fx-rainbow">NIGHTCORE</span> MAKER</h1>
-    <nav id="windowDispatcher" class="w2k-dispatcher" aria-label="Dispatcher de ventanas">
-      <a href="index.html" class="w2k-btn retro-link-btn">Inicio</a>
-      <button type="button" id="btnTabAudio" class="w2k-task-btn is-focused" data-window-target="audio" aria-pressed="true">Nightcore</button>
-      <button type="button" id="btnTabVideo" class="w2k-task-btn is-minimized" data-window-target="video" aria-pressed="false">Video (Experimental)</button>
-      <button type="button" id="btnTabFxReverb" class="w2k-task-btn is-fx" data-window-target="fx-reverb" aria-pressed="false" hidden>Reverberación</button>
-      <button type="button" id="btnTabFxBass" class="w2k-task-btn is-fx" data-window-target="fx-bass" aria-pressed="false" hidden>Bass Boost</button>
-      <button type="button" id="btnTabFxDelay" class="w2k-task-btn is-fx" data-window-target="fx-delay" aria-pressed="false" hidden>Delay</button>
-      <button type="button" id="btnTabFxOverdrive" class="w2k-task-btn is-fx" data-window-target="fx-overdrive" aria-pressed="false" hidden>Overdrive</button>
-      <div class="w2k-fx-picker">
-        <label for="fxAudioSelect" class="w2k-fx-picker-label">FX Audio:</label>
-        <select id="fxAudioSelect" class="w2k-fx-select" aria-label="Abrir ventana de efecto de audio">
-          <option value="">+ Abrir efecto...</option>
-          <option value="fx-reverb">Reverberación</option>
-          <option value="fx-bass">Bass Boost</option>
-          <option value="fx-delay">Delay</option>
-          <option value="fx-overdrive">Overdrive</option>
-        </select>
+    <div id="startMenuWrap" class="w2k-start-wrap">
+      <button type="button" id="btnStartMenu" class="w2k-btn w2k-start-btn" aria-label="Menú de Inicio" title="Inicio" aria-haspopup="true" aria-expanded="false" aria-controls="startMenuPanel">
+        <img class="w2k-start-icon icon-idle" src="assets/retro/chibi-idle.ico" alt="">
+        <img class="w2k-start-icon icon-listening" src="assets/retro/chibi-listening.ico" alt="">
+      </button>
+
+      <div id="startMenuPanel" class="w2k-start-menu" role="menu" aria-label="Menú de Inicio" hidden>
+        <ul class="w2k-menu-list" role="menubar">
+          <li class="w2k-menu-branch" data-submenu-branch>
+            <button type="button" class="w2k-menu-trigger" aria-haspopup="true" aria-expanded="false">
+              <span>Audio</span>
+              <span class="w2k-menu-arrow" aria-hidden="true">&gt;</span>
+            </button>
+            <ul class="w2k-submenu" role="menu">
+              <li class="w2k-menu-branch" data-submenu-branch>
+                <button type="button" class="w2k-menu-trigger" aria-haspopup="true" aria-expanded="false">
+                  <span>Programas</span>
+                  <span class="w2k-menu-arrow" aria-hidden="true">&gt;</span>
+                </button>
+                <ul id="startMenuAudioPrograms" class="w2k-submenu" role="menu"></ul>
+              </li>
+              <li class="w2k-menu-branch" data-submenu-branch>
+                <button type="button" class="w2k-menu-trigger" aria-haspopup="true" aria-expanded="false">
+                  <span>Efectos</span>
+                  <span class="w2k-menu-arrow" aria-hidden="true">&gt;</span>
+                </button>
+                <ul class="w2k-submenu" role="menu">
+                  <li role="none">
+                    <button type="button" class="w2k-menu-item" role="menuitem" data-open-window="fx-reverb">
+                      <img class="w2k-item-icon" src="assets/retro/reverb.ico" alt="">
+                      <span class="w2k-item-label">Reverb</span>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button type="button" class="w2k-menu-item" role="menuitem" data-open-window="fx-bass">
+                      <img class="w2k-item-icon" src="assets/retro/bassbost.ico" alt="">
+                      <span class="w2k-item-label">Bass Boost</span>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button type="button" class="w2k-menu-item" role="menuitem" data-open-window="fx-delay">
+                      <img class="w2k-item-icon" src="assets/retro/delay.ico" alt="">
+                      <span class="w2k-item-label">Delay</span>
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button type="button" class="w2k-menu-item" role="menuitem" data-open-window="fx-overdrive">
+                      <img class="w2k-item-icon" src="assets/retro/overdrive.ico" alt="">
+                      <span class="w2k-item-label">Overdrive</span>
+                    </button>
+                  </li>
+                </ul>
+              </li>
+            </ul>
+          </li>
+
+          <li class="w2k-menu-branch" data-submenu-branch>
+            <button type="button" class="w2k-menu-trigger" aria-haspopup="true" aria-expanded="false">
+              <span>Video</span>
+              <span class="w2k-menu-arrow" aria-hidden="true">&gt;</span>
+            </button>
+            <ul class="w2k-submenu" role="menu">
+              <li role="none">
+                <button type="button" class="w2k-menu-item" role="menuitem" data-open-window="video">
+                  <img class="w2k-item-icon" src="assets/retro/video.ico" alt="">
+                  <span class="w2k-item-label">Video.exe</span>
+                </button>
+              </li>
+            </ul>
+          </li>
+        </ul>
+
+        <div class="w2k-start-footer">
+          <button type="button" id="btnInstanceReset" class="w2k-btn w2k-reset-instance-btn" title="Limpiar datos de la instancia actual">Reset</button>
+          <button type="button" id="btnResetWindows" class="w2k-btn">Ordenar</button>
+          <a href="index.html" class="w2k-btn retro-link-btn">Portada</a>
+        </div>
+
+        <div class="w2k-start-brand-footer">
+          <div class="w2k-brand-title"><span class="fx-rainbow">NIGHTCORE</span> MAKER</div>
+        </div>
       </div>
-      <button type="button" id="btnResetWindows" class="w2k-btn w2k-reset-layout-btn">Ordenar ventanas</button>
+    </div>
+
+    <span class="w2k-header-sep" aria-hidden="true"></span>
+
+    <nav id="windowDispatcher" class="w2k-dispatcher" aria-label="Ventanas abiertas">
+      <button type="button" id="btnTabAudio" class="w2k-task-btn is-focused" data-window-target="audio" aria-pressed="true">
+        <img id="taskAudioIcon" class="w2k-task-icon" src="assets/retro/nightcore.ico" alt="">
+        <span id="taskAudioLabel">Nightcore.exe</span>
+      </button>
+      <button type="button" id="btnTabVideo" class="w2k-task-btn" data-window-target="video" aria-pressed="false" hidden>
+        <img class="w2k-task-icon" src="assets/retro/video.ico" alt="">
+        <span>Video.exe</span>
+      </button>
+      <button type="button" id="btnTabFxReverb" class="w2k-task-btn is-fx" data-window-target="fx-reverb" aria-pressed="false" hidden>
+        <img class="w2k-task-icon" src="assets/retro/reverb.ico" alt="">
+        <span>Reverb</span>
+      </button>
+      <button type="button" id="btnTabFxBass" class="w2k-task-btn is-fx" data-window-target="fx-bass" aria-pressed="false" hidden>
+        <img class="w2k-task-icon" src="assets/retro/bassbost.ico" alt="">
+        <span>Bass Boost</span>
+      </button>
+      <button type="button" id="btnTabFxDelay" class="w2k-task-btn is-fx" data-window-target="fx-delay" aria-pressed="false" hidden>
+        <img class="w2k-task-icon" src="assets/retro/delay.ico" alt="">
+        <span>Delay</span>
+      </button>
+      <button type="button" id="btnTabFxOverdrive" class="w2k-task-btn is-fx" data-window-target="fx-overdrive" aria-pressed="false" hidden>
+        <img class="w2k-task-icon" src="assets/retro/overdrive.ico" alt="">
+        <span>Overdrive</span>
+      </button>
     </nav>
   </header>
 
-  <!-- Escritorio principal con ventanas flotantes y arrastrables tipo Windows 2000 -->
+  <!-- Escritorio principal con ventanas flotantes y arrastrables -->
   <main id="desktopWorkspace" class="w2k-desktop-area">
-    <!-- Ventana 1: Audio Nightcore / Speedup -->
-    <section id="tabAudio" class="w2k-window is-focused" data-window-id="audio" aria-label="Audio Nightcore y Speedup">
+    <!-- Ventana de motor de Audio activo -->
+    <section id="tabAudio" class="w2k-window is-focused" data-window-id="audio" aria-label="Motor de Audio">
       <div class="w2k-titlebar" data-drag-window="audio">
-        <span class="w2k-titlebar-text">Nightcore.exe</span>
+        <div class="w2k-titlebar-heading">
+          <img id="audioWinTitleIcon" class="w2k-titlebar-icon" src="assets/retro/nightcore.ico" alt="">
+          <span id="audioWinTitleText" class="w2k-titlebar-text">Nightcore.exe</span>
+        </div>
         <div class="w2k-titlebar-controls">
-          <button type="button" class="w2k-win-btn" data-win-expand="audio" aria-label="Expandir o restaurar ventana de audio">[ ]</button>
-          <button type="button" class="w2k-win-btn" data-win-minimize="audio" aria-label="Ocultar ventana de audio al dispatcher" title="Ocultar al dispatcher">X</button>
+          <button type="button" class="w2k-win-btn" data-win-minimize="audio" aria-label="Minimizar ventana de audio" title="Minimizar">_</button>
+          <button type="button" class="w2k-win-btn w2k-win-close-btn" data-win-close="audio" aria-label="Cerrar ventana de audio" title="Cerrar">X</button>
         </div>
       </div>
 
       <div class="w2k-window-body">
-        <h2>Audio <span class="fx-wave">Nightcore</span></h2>
+        <h2 id="audioWinHeading">Audio <span class="fx-wave">Nightcore</span></h2>
 
         <fieldset>
           <legend>1. Archivo de audio (MP3, WAV, OGG)</legend>
@@ -69,7 +163,7 @@
           <p>Archivo: <strong id="audioFileName">Ninguno cargado todavía</strong></p>
           <p>
             Duración original: <strong id="audioOrigDuration">00:00</strong> |
-            Duración estimada Nightcore: <strong id="audioAdjDuration">00:00</strong>
+            <span id="audioAdjDurationLabel">Duración estimada Nightcore:</span> <strong id="audioAdjDuration">00:00</strong>
           </p>
         </fieldset>
 
@@ -85,14 +179,16 @@
             <button type="button" id="rateModeBtn">Cambiar modo del slider</button>
             <span id="rateModeLabel">Modo actual: Pasos (0.05x)</span>
           </div>
-          <div>
+          <div id="ratePresetsContainer">
             <span>Presets rápidos:</span>
-            <button type="button" class="rate-preset" data-rate="1.05">1.05x</button>
-            <button type="button" class="rate-preset" data-rate="1.10">1.10x</button>
-            <button type="button" class="rate-preset" data-rate="1.20">1.20x</button>
-            <button type="button" class="rate-preset" data-rate="1.25">1.25x</button>
-            <button type="button" class="rate-preset" data-rate="1.30">1.30x</button>
-            <button type="button" class="rate-preset" data-rate="1.40">1.40x</button>
+            <span id="ratePresetButtons">
+              <button type="button" class="rate-preset" data-rate="1.05">1.05x</button>
+              <button type="button" class="rate-preset" data-rate="1.10">1.10x</button>
+              <button type="button" class="rate-preset" data-rate="1.20">1.20x</button>
+              <button type="button" class="rate-preset" data-rate="1.25">1.25x</button>
+              <button type="button" class="rate-preset" data-rate="1.30">1.30x</button>
+              <button type="button" class="rate-preset" data-rate="1.40">1.40x</button>
+            </span>
             <button type="button" id="rateResetBtn">Reset (1.00x)</button>
           </div>
         </fieldset>
@@ -134,10 +230,13 @@
     <!-- Ventana 2: Video (Experimental) -->
     <section id="tabVideo" class="w2k-window is-inactive" data-window-id="video" aria-label="Video Experimental" hidden>
       <div class="w2k-titlebar" data-drag-window="video">
-        <span class="w2k-titlebar-text">Video.exe</span>
+        <div class="w2k-titlebar-heading">
+          <img class="w2k-titlebar-icon" src="assets/retro/video.ico" alt="">
+          <span class="w2k-titlebar-text">Video.exe</span>
+        </div>
         <div class="w2k-titlebar-controls">
-          <button type="button" class="w2k-win-btn" data-win-expand="video" aria-label="Expandir o restaurar ventana de video">[ ]</button>
-          <button type="button" class="w2k-win-btn" data-win-minimize="video" aria-label="Ocultar ventana de video al dispatcher" title="Ocultar al dispatcher">X</button>
+          <button type="button" class="w2k-win-btn" data-win-minimize="video" aria-label="Minimizar ventana de video" title="Minimizar">_</button>
+          <button type="button" class="w2k-win-btn w2k-win-close-btn" data-win-close="video" aria-label="Cerrar ventana de video" title="Cerrar">X</button>
         </div>
       </div>
 
@@ -313,14 +412,16 @@
       <div class="w2k-resize-grip" data-resize-window="video" aria-hidden="true"></div>
     </section>
 
-    <!-- Ventana FX: Reverberación -->
-    <section id="winFxReverb" class="w2k-window w2k-fx-window is-inactive" data-window-id="fx-reverb" aria-label="Efecto Reverberación" hidden>
+    <!-- Ventana FX: Reverb -->
+    <section id="winFxReverb" class="w2k-window w2k-fx-window is-inactive" data-window-id="fx-reverb" aria-label="Efecto Reverb" hidden>
       <div class="w2k-titlebar" data-drag-window="fx-reverb">
-        <span class="w2k-titlebar-text">Reverberacion.exe</span>
+        <div class="w2k-titlebar-heading">
+          <img class="w2k-titlebar-icon" src="assets/retro/reverb.ico" alt="">
+          <span class="w2k-titlebar-text">Reverb</span>
+        </div>
         <div class="w2k-titlebar-controls">
-          <button type="button" class="w2k-win-btn" data-win-minimize="fx-reverb" aria-label="Ocultar Reverberación al dispatcher" title="Ocultar al dispatcher">_</button>
-          <button type="button" class="w2k-win-btn" data-win-expand="fx-reverb" aria-label="Expandir o restaurar Reverberación">[ ]</button>
-          <button type="button" class="w2k-win-btn" data-win-close="fx-reverb" aria-label="Cerrar ventana de Reverberación" title="Cerrar ventana">X</button>
+          <button type="button" class="w2k-win-btn" data-win-minimize="fx-reverb" aria-label="Minimizar Reverb" title="Minimizar">_</button>
+          <button type="button" class="w2k-win-btn w2k-win-close-btn" data-win-close="fx-reverb" aria-label="Cerrar ventana de Reverb" title="Cerrar">X</button>
         </div>
       </div>
       <div class="w2k-window-body">
@@ -365,11 +466,13 @@
     <!-- Ventana FX: Bass Boost -->
     <section id="winFxBass" class="w2k-window w2k-fx-window is-inactive" data-window-id="fx-bass" aria-label="Efecto Bass Boost" hidden>
       <div class="w2k-titlebar" data-drag-window="fx-bass">
-        <span class="w2k-titlebar-text">BassBoost.exe</span>
+        <div class="w2k-titlebar-heading">
+          <img class="w2k-titlebar-icon" src="assets/retro/bassbost.ico" alt="">
+          <span class="w2k-titlebar-text">Bass Boost</span>
+        </div>
         <div class="w2k-titlebar-controls">
-          <button type="button" class="w2k-win-btn" data-win-minimize="fx-bass" aria-label="Ocultar Bass Boost al dispatcher" title="Ocultar al dispatcher">_</button>
-          <button type="button" class="w2k-win-btn" data-win-expand="fx-bass" aria-label="Expandir o restaurar Bass Boost">[ ]</button>
-          <button type="button" class="w2k-win-btn" data-win-close="fx-bass" aria-label="Cerrar ventana de Bass Boost" title="Cerrar ventana">X</button>
+          <button type="button" class="w2k-win-btn" data-win-minimize="fx-bass" aria-label="Minimizar Bass Boost" title="Minimizar">_</button>
+          <button type="button" class="w2k-win-btn w2k-win-close-btn" data-win-close="fx-bass" aria-label="Cerrar ventana de Bass Boost" title="Cerrar">X</button>
         </div>
       </div>
       <div class="w2k-window-body">
@@ -414,11 +517,13 @@
     <!-- Ventana FX: Delay -->
     <section id="winFxDelay" class="w2k-window w2k-fx-window is-inactive" data-window-id="fx-delay" aria-label="Efecto Delay" hidden>
       <div class="w2k-titlebar" data-drag-window="fx-delay">
-        <span class="w2k-titlebar-text">Delay.exe</span>
+        <div class="w2k-titlebar-heading">
+          <img class="w2k-titlebar-icon" src="assets/retro/delay.ico" alt="">
+          <span class="w2k-titlebar-text">Delay</span>
+        </div>
         <div class="w2k-titlebar-controls">
-          <button type="button" class="w2k-win-btn" data-win-minimize="fx-delay" aria-label="Ocultar Delay al dispatcher" title="Ocultar al dispatcher">_</button>
-          <button type="button" class="w2k-win-btn" data-win-expand="fx-delay" aria-label="Expandir o restaurar Delay">[ ]</button>
-          <button type="button" class="w2k-win-btn" data-win-close="fx-delay" aria-label="Cerrar ventana de Delay" title="Cerrar ventana">X</button>
+          <button type="button" class="w2k-win-btn" data-win-minimize="fx-delay" aria-label="Minimizar Delay" title="Minimizar">_</button>
+          <button type="button" class="w2k-win-btn w2k-win-close-btn" data-win-close="fx-delay" aria-label="Cerrar ventana de Delay" title="Cerrar">X</button>
         </div>
       </div>
       <div class="w2k-window-body">
@@ -463,11 +568,13 @@
     <!-- Ventana FX: Overdrive -->
     <section id="winFxOverdrive" class="w2k-window w2k-fx-window is-inactive" data-window-id="fx-overdrive" aria-label="Efecto Overdrive" hidden>
       <div class="w2k-titlebar" data-drag-window="fx-overdrive">
-        <span class="w2k-titlebar-text">Overdrive.exe</span>
+        <div class="w2k-titlebar-heading">
+          <img class="w2k-titlebar-icon" src="assets/retro/overdrive.ico" alt="">
+          <span class="w2k-titlebar-text">Overdrive</span>
+        </div>
         <div class="w2k-titlebar-controls">
-          <button type="button" class="w2k-win-btn" data-win-minimize="fx-overdrive" aria-label="Ocultar Overdrive al dispatcher" title="Ocultar al dispatcher">_</button>
-          <button type="button" class="w2k-win-btn" data-win-expand="fx-overdrive" aria-label="Expandir o restaurar Overdrive">[ ]</button>
-          <button type="button" class="w2k-win-btn" data-win-close="fx-overdrive" aria-label="Cerrar ventana de Overdrive" title="Cerrar ventana">X</button>
+          <button type="button" class="w2k-win-btn" data-win-minimize="fx-overdrive" aria-label="Minimizar Overdrive" title="Minimizar">_</button>
+          <button type="button" class="w2k-win-btn w2k-win-close-btn" data-win-close="fx-overdrive" aria-label="Cerrar ventana de Overdrive" title="Cerrar">X</button>
         </div>
       </div>
       <div class="w2k-window-body">
@@ -558,6 +665,18 @@
       <div>
         <button type="button" id="modalCancelBtn">Cancelar</button>
         <button type="button" id="modalCloseBtn" hidden>Cerrar</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Modal retro de confirmación para cierre de efectos FX y reinicio de sesión -->
+  <dialog id="confirmModal" class="w2k-modal" aria-labelledby="confirmModalTitle">
+    <h3 id="confirmModalTitle" class="w2k-modal-titlebar">Confirmar acción</h3>
+    <div class="w2k-modal-body">
+      <p id="confirmModalMessage">¿Seguro que quieres continuar?</p>
+      <div class="w2k-modal-actions">
+        <button type="button" id="confirmModalAcceptBtn" class="w2k-btn w2k-btn-danger">Confirmar</button>
+        <button type="button" id="confirmModalCancelBtn" class="w2k-btn">Cancelar</button>
       </div>
     </div>
   </dialog>
