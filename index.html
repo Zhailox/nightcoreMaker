@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Web app para la creación rápida y sencilla de música Nightcore con temática W2K con obtención de imágenes y video.">
   <title>nightcoreMaker</title>
   <link rel="icon" type="image/png" sizes="32x32" href="assets/retro/favicon-32.png">
   <link rel="icon" type="image/png" sizes="64x64" href="assets/retro/favicon-64.png">
   <link rel="icon" type="image/x-icon" href="assets/retro/favicon.ico">
-  <link rel="stylesheet" href="css/landing.css">
+  <link rel="stylesheet preconnect" href="css/landing.css">
   <script defer src="js/landing-bg.js"></script>
 </head>
 <body>
@@ -22,7 +23,7 @@
 
     <!-- Hero protagonista con video en bucle y respaldo hero.webp -->
     <section class="portal-hero" aria-label="Bienvenida">
-      <video class="portal-hero-video" autoplay loop muted playsinline preload="metadata" poster="assets/bg/hero.webp">
+      <video class="portal-hero-video" autoplay loop muted playsinline preload="metadata" fetchpriority=high poster="assets/bg/hero.webp">
         <source src="assets/bg/hero-loop.mp4" type="video/mp4">
       </video>
       <div class="portal-hero-content">
