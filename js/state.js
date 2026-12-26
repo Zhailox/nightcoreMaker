@@ -36,6 +36,7 @@ window.NC.AUDIO_ENGINES = [
       reverbMix: 40,
       reverbDecay: 2.8,
       reverbPreDelayMs: 20,
+      reverbHighpassHz: 200,
       reverbLowpassHz: 6000
     },
     statusMsg: 'Modo Slowed + Reverb activado con eco limpio :D'
@@ -100,6 +101,7 @@ window.NC.state = {
   reverbMode: 'steps',
   reverbDecay: 2.4,
   reverbPreDelayMs: 15,
+  reverbHighpassHz: 200,
   reverbLowpassHz: 7000,
   bassEnabled: false,
   bassBoost: 0,

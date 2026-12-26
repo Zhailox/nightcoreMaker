@@ -140,8 +140,8 @@
         const progress = i / length;
         const decay = Math.pow(1 - progress, 3.2);
         const white = (Math.random() * 2 - 1) * decay;
-        last = last * 0.68 + white * 0.32;
-        data[i] = last * 0.8;
+        last = last * 0.38 + white * 0.62;
+        data[i] = last * 0.85;
       }
     }
 
@@ -237,6 +237,7 @@
       reverbMix: Number(state.reverbMix) || 0,
       reverbDecay: Number(state.reverbDecay) || 2.4,
       reverbPreDelayMs: Number(state.reverbPreDelayMs) || 15,
+      reverbHighpassHz: Number(state.reverbHighpassHz) || 200,
       reverbLowpassHz: Number(state.reverbLowpassHz) || 7000,
       bassEnabled: Boolean(state.bassEnabled),
       bassBoost: Number(state.bassBoost) || 0,
@@ -329,6 +330,7 @@
       reverbMix: typeof opts.reverbMix === 'number' ? opts.reverbMix : state.reverbMix,
       reverbDecay: typeof opts.reverbDecay === 'number' ? opts.reverbDecay : state.reverbDecay,
       reverbPreDelayMs: typeof opts.reverbPreDelayMs === 'number' ? opts.reverbPreDelayMs : state.reverbPreDelayMs,
+      reverbHighpassHz: typeof opts.reverbHighpassHz === 'number' ? opts.reverbHighpassHz : state.reverbHighpassHz,
       reverbLowpassHz: typeof opts.reverbLowpassHz === 'number' ? opts.reverbLowpassHz : state.reverbLowpassHz,
       bassEnabled: typeof opts.bassEnabled === 'boolean' ? opts.bassEnabled : Boolean(state.bassEnabled),
       bassBoost: typeof opts.bassBoost === 'number' ? opts.bassBoost : state.bassBoost,
@@ -503,7 +505,7 @@
       applyAudioParam(shaperWetGain.gain, norm * 0.7, ctx, immediate);
     }
 
-    /* Sincroniza Reverberación con pre-delay, decay y filtro pasa-bajos en rama wet */
+    /* Sincroniza Reverberación con pre-delay, decay y filtros pasa-altos/bajos en rama wet */
     function syncReverb(immediate) {
       const active = current.reverbEnabled && current.reverbMix > 0;
       const norm = active ? Math.max(0, Math.min(1, current.reverbMix / 100)) : 0;
@@ -519,7 +521,7 @@
         return;
       }
 
-      applyAudioParam(dryGain.gain, 1 - norm * 0.25, ctx, immediate);
+      applyAudioParam(dryGain.gain, 1 - norm * 0.35, ctx, immediate);
 
       const safeDecay = Math.max(0.8, Math.min(4.5, Number(current.reverbDecay) || REVERB_IMPULSE_SECONDS));
       if (!convolver) {
@@ -531,7 +533,6 @@
 
           reverbHp = ctx.createBiquadFilter();
           reverbHp.type = 'highpass';
-          reverbHp.frequency.value = 200;
 
           reverbLp = ctx.createBiquadFilter();
           reverbLp.type = 'lowpass';
@@ -556,8 +557,9 @@
       }
 
       applyAudioParam(reverbPreDelay.delayTime, Math.max(0, Math.min(0.08, current.reverbPreDelayMs / 1000)), ctx, immediate);
-      applyAudioParam(reverbLp.frequency, Math.max(2500, Math.min(12000, current.reverbLowpassHz)), ctx, immediate);
-      applyAudioParam(reverbWetGain.gain, norm * 0.75, ctx, immediate);
+      applyAudioParam(reverbHp.frequency, Math.max(40, Math.min(450, Number(current.reverbHighpassHz) || 200)), ctx, immediate);
+      applyAudioParam(reverbLp.frequency, Math.max(1500, Math.min(16000, Number(current.reverbLowpassHz) || 7000)), ctx, immediate);
+      applyAudioParam(reverbWetGain.gain, norm * 1.1, ctx, immediate);
     }
 
     /* Sincroniza Delay con tiempo, feedback suavizado y filtro en lazo */
@@ -705,6 +707,7 @@
     const subLabels = [
       { id: 'reverbDecayValue', text: Number(state.reverbDecay).toFixed(1) + ' s' },
       { id: 'reverbPreDelayValue', text: Math.round(state.reverbPreDelayMs) + ' ms' },
+      { id: 'reverbHighpassValue', text: Math.round(state.reverbHighpassHz) + ' Hz' },
       { id: 'reverbLowpassValue', text: Math.round(state.reverbLowpassHz) + ' Hz' },
       { id: 'bassFreqValue', text: Math.round(state.bassFreqHz) + ' Hz' },
       { id: 'bassQValue', text: Number(state.bassQ).toFixed(1) },
@@ -989,17 +992,20 @@
         reverbMix: nextMix,
         reverbDecay: fxDef.reverbDecay || state.reverbDecay,
         reverbPreDelayMs: typeof fxDef.reverbPreDelayMs === 'number' ? fxDef.reverbPreDelayMs : state.reverbPreDelayMs,
+        reverbHighpassHz: typeof fxDef.reverbHighpassHz === 'number' ? fxDef.reverbHighpassHz : state.reverbHighpassHz,
         reverbLowpassHz: fxDef.reverbLowpassHz || state.reverbLowpassHz
       };
       state.reverbEnabled = fxPatch.reverbEnabled;
       state.reverbMix = fxPatch.reverbMix;
       state.reverbDecay = fxPatch.reverbDecay;
       state.reverbPreDelayMs = fxPatch.reverbPreDelayMs;
+      state.reverbHighpassHz = fxPatch.reverbHighpassHz;
       state.reverbLowpassHz = fxPatch.reverbLowpassHz;
 
       const subMap = {
         reverbDecaySlider: fxPatch.reverbDecay,
         reverbPreDelaySlider: fxPatch.reverbPreDelayMs,
+        reverbHighpassSlider: fxPatch.reverbHighpassHz,
         reverbLowpassSlider: fxPatch.reverbLowpassHz
       };
       const subIds = Object.keys(subMap);
@@ -1134,7 +1140,8 @@
     const limits = {
       reverbDecay: [0.8, 4.5],
       reverbPreDelayMs: [0, 80],
-      reverbLowpassHz: [2500, 12000],
+      reverbHighpassHz: [40, 450],
+      reverbLowpassHz: [1500, 16000],
       bassFreqHz: [50, 180],
       bassQ: [0.4, 1.4],
       bassCompDb: [-6, 0],
@@ -1183,8 +1190,8 @@
     const presets = {
       'fx-reverb': {
         ctrl: 'reverbController',
-        defaults: { reverbEnabled: false, reverbMix: 0, reverbDecay: 2.4, reverbPreDelayMs: 15, reverbLowpassHz: 7000 },
-        sliders: { reverbDecaySlider: 2.4, reverbPreDelaySlider: 15, reverbLowpassSlider: 7000 }
+        defaults: { reverbEnabled: false, reverbMix: 0, reverbDecay: 2.4, reverbPreDelayMs: 15, reverbHighpassHz: 200, reverbLowpassHz: 7000 },
+        sliders: { reverbDecaySlider: 2.4, reverbPreDelaySlider: 15, reverbHighpassSlider: 200, reverbLowpassSlider: 7000 }
       },
       'fx-bass': {
         ctrl: 'bassBoostController',

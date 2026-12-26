@@ -2014,6 +2014,7 @@
     const fxSubSliders = [
       { id: 'reverbDecaySlider', key: 'reverbDecay' },
       { id: 'reverbPreDelaySlider', key: 'reverbPreDelayMs' },
+      { id: 'reverbHighpassSlider', key: 'reverbHighpassHz' },
       { id: 'reverbLowpassSlider', key: 'reverbLowpassHz' },
       { id: 'bassFreqSlider', key: 'bassFreqHz' },
       { id: 'bassQSlider', key: 'bassQ' },

@@ -455,8 +455,13 @@
             <strong id="reverbPreDelayValue">15 ms</strong>
           </div>
           <div>
+            <label for="reverbHighpassSlider">Corte graves:</label>
+            <input type="range" id="reverbHighpassSlider" min="40" max="450" step="10" value="200">
+            <strong id="reverbHighpassValue">200 Hz</strong>
+          </div>
+          <div>
             <label for="reverbLowpassSlider">Corte agudos:</label>
-            <input type="range" id="reverbLowpassSlider" min="2500" max="12000" step="500" value="7000">
+            <input type="range" id="reverbLowpassSlider" min="1500" max="16000" step="500" value="7000">
             <strong id="reverbLowpassValue">7000 Hz</strong>
           </div>
         </fieldset>
