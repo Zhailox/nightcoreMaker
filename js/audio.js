@@ -971,7 +971,32 @@
     }
   }
 
-  /* Carga un archivo de audio en Pestaña 1, prellena "nightcore - ..." y resetea estado */
+  /* Sincroniza los subcontroles FX añadidos y el selector de carácter con el estado */
+  function syncExtraFxSubControls() {
+    const state = window.NC.state;
+    const ui = window.NC.ui;
+    const extraSubSync = [
+      { id: 'bassDriveSlider', val: state.bassDrive },
+      { id: 'delayHighpassSlider', val: state.delayHighpassHz },
+      { id: 'delayPingPongSlider', val: state.delayPingPong },
+      { id: 'overdriveHighpassSlider', val: state.overdriveHighpassHz }
+    ];
+    for (let i = 0; i < extraSubSync.length; i += 1) {
+      const el = document.getElementById(extraSubSync[i].id);
+      if (el) {
+        el.value = String(extraSubSync[i].val);
+        if (typeof ui.syncSliderFill === 'function') {
+          ui.syncSliderFill(el);
+        }
+      }
+    }
+    const odModeSyncEl = document.getElementById('overdriveModeSelect');
+    if (odModeSyncEl) {
+      odModeSyncEl.value = state.overdriveMode || 'tape';
+    }
+  }
+
+  /* Carga un archivo de audio en el motor activo, prellena el nombre de salida y resetea estado */
   async function loadAudioFile(file) {
     const state = window.NC.state;
     const ui = window.NC.ui;
@@ -992,27 +1017,9 @@
         fileNameEl.textContent = file.name;
       }
 
-      const extraSubSync = [
-      { id: 'bassDriveSlider', val: state.bassDrive },
-      { id: 'delayHighpassSlider', val: state.delayHighpassHz },
-      { id: 'delayPingPongSlider', val: state.delayPingPong },
-      { id: 'overdriveHighpassSlider', val: state.overdriveHighpassHz }
-    ];
-    for (let i = 0; i < extraSubSync.length; i += 1) {
-      const el = document.getElementById(extraSubSync[i].id);
-      if (el) {
-        el.value = String(extraSubSync[i].val);
-        if (typeof ui.syncSliderFill === 'function') {
-          ui.syncSliderFill(el, 'steps');
-        }
-      }
-    }
-    const odModeSyncEl = document.getElementById('overdriveModeSelect');
-    if (odModeSyncEl) {
-      odModeSyncEl.value = state.overdriveMode || 'tape';
-    }
+      syncExtraFxSubControls();
 
-    const wavInput = document.getElementById('wavFileNameInput');
+      const wavInput = document.getElementById('wavFileNameInput');
       if (wavInput) {
         wavInput.value = ui.buildNightcoreOutputName(file.name, state.audioMode);
       }
@@ -1035,29 +1042,11 @@
     }
   }
 
-  /* Restaura el nombre sugerido "nightcore - [canción]" en el campo de salida WAV */
+  /* Restaura el nombre sugerido del motor activo en el campo de salida WAV */
   function restoreSuggestedWavName() {
     const state = window.NC.state;
     const ui = window.NC.ui;
-    const extraSubSync = [
-      { id: 'bassDriveSlider', val: state.bassDrive },
-      { id: 'delayHighpassSlider', val: state.delayHighpassHz },
-      { id: 'delayPingPongSlider', val: state.delayPingPong },
-      { id: 'overdriveHighpassSlider', val: state.overdriveHighpassHz }
-    ];
-    for (let i = 0; i < extraSubSync.length; i += 1) {
-      const el = document.getElementById(extraSubSync[i].id);
-      if (el) {
-        el.value = String(extraSubSync[i].val);
-        if (typeof ui.syncSliderFill === 'function') {
-          ui.syncSliderFill(el, 'steps');
-        }
-      }
-    }
-    const odModeSyncEl = document.getElementById('overdriveModeSelect');
-    if (odModeSyncEl) {
-      odModeSyncEl.value = state.overdriveMode || 'tape';
-    }
+    syncExtraFxSubControls();
 
     const wavInput = document.getElementById('wavFileNameInput');
     state.wavNameEdited = false;
@@ -1230,7 +1219,7 @@
         if (el) {
           el.value = String(subMap[subIds[i]]);
           if (typeof ui.syncSliderFill === 'function') {
-            ui.syncSliderFill(el, 'steps');
+            ui.syncSliderFill(el);
           }
         }
       }
@@ -1240,25 +1229,7 @@
       syncActiveChainPatch(fxPatch);
     }
 
-    const extraSubSync = [
-      { id: 'bassDriveSlider', val: state.bassDrive },
-      { id: 'delayHighpassSlider', val: state.delayHighpassHz },
-      { id: 'delayPingPongSlider', val: state.delayPingPong },
-      { id: 'overdriveHighpassSlider', val: state.overdriveHighpassHz }
-    ];
-    for (let i = 0; i < extraSubSync.length; i += 1) {
-      const el = document.getElementById(extraSubSync[i].id);
-      if (el) {
-        el.value = String(extraSubSync[i].val);
-        if (typeof ui.syncSliderFill === 'function') {
-          ui.syncSliderFill(el, 'steps');
-        }
-      }
-    }
-    const odModeSyncEl = document.getElementById('overdriveModeSelect');
-    if (odModeSyncEl) {
-      odModeSyncEl.value = state.overdriveMode || 'tape';
-    }
+    syncExtraFxSubControls();
 
     const wavInput = document.getElementById('wavFileNameInput');
     if (wavInput && !state.wavNameEdited) {
@@ -1470,7 +1441,7 @@
       if (el) {
         el.value = String(preset.sliders[sliderIds[i]]);
         if (typeof ui.syncSliderFill === 'function') {
-          ui.syncSliderFill(el, 'steps');
+          ui.syncSliderFill(el);
         }
       }
     }
@@ -1509,21 +1480,28 @@
     }
   }
 
-  /* Exporta el AudioBuffer procesado (velocidad y reverb opcional) a .WAV PCM 16-bit */
+  /* Exporta el AudioBuffer procesado del motor activo a .WAV PCM 16-bit */
   async function exportWav() {
     const state = window.NC.state;
     const ui = window.NC.ui;
+    const snap = getActiveEngineSnapshot();
+    const sourceBuffer = snap.buffer || state.audioBuffer;
 
-    if (!state.audioBuffer) {
+    if (!sourceBuffer) {
       ui.setStatus('Primero sube una canción para poder guardarla en .WAV, bro :P', true);
       return;
     }
 
+    const rate = snap.isOpen ? snap.rate : state.playbackRate;
+    const engineTitle = (snap.title || (state.audioMode === 'slowed_reverb' ? 'Slowed + Reverb' : 'Nightcore')).replace(/\.exe$/i, '');
+    const outputPrefix = snap.outputPrefix || (state.audioMode === 'slowed_reverb' ? 'slowed + reverb - ' : 'nightcore - ');
+    const fxState = snap.fxParams ? Object.assign({}, state, snap.fxParams) : state;
+
     let cancelled = false;
     ui.openModal(
-      'Guardando tu Nightcore (.WAV)',
+      'Guardando tu ' + engineTitle + ' (.WAV)',
       'Paso 1/3: Preparando tu canción...',
-      'Alistando todo a velocidad ' + state.playbackRate.toFixed(2) + 'x :D',
+      'Alistando todo a velocidad ' + rate.toFixed(2) + 'x :D',
       function () {
         cancelled = true;
         ui.failModal('Guardado cancelado', 'Paraste la descarga a tiempo, bro. Todo limpio y sin dramas ;)');
@@ -1535,12 +1513,10 @@
     let offlineSource = null;
 
     try {
-      const sourceBuffer = state.audioBuffer;
-      const rate = state.playbackRate;
       const channels = Math.min(2, Math.max(1, sourceBuffer.numberOfChannels));
       const sampleRate = sourceBuffer.sampleRate;
-      const useEffects = hasAnyAudioEffect(state);
-      const tailSeconds = useEffects ? computeExportTailSeconds(state) : 0;
+      const useEffects = hasAnyAudioEffect(fxState);
+      const tailSeconds = useEffects ? computeExportTailSeconds(fxState) : 0;
       const tailFrames = tailSeconds > 0 ? Math.ceil(sampleRate * tailSeconds) : 0;
       const outFrames = Math.max(1, Math.ceil(sourceBuffer.length / rate) + tailFrames);
       const totalByteLength = 44 + outFrames * channels * 2;
@@ -1560,7 +1536,7 @@
       offlineSource.playbackRate.value = rate;
 
       if (useEffects) {
-        offlineEffects = connectAudioEffects(offlineCtx, offlineSource, state);
+        offlineEffects = connectAudioEffects(offlineCtx, offlineSource, fxState);
         offlineEffects.outputNode.connect(offlineCtx.destination);
       } else {
         offlineSource.connect(offlineCtx.destination);
@@ -1568,9 +1544,8 @@
 
       offlineSource.start(0);
 
-      const modeLabel = state.audioMode === 'slowed_reverb' ? 'Slowed + Reverb' : 'Nightcore';
       ui.updateModal(
-        'Paso 2/3: Aplicando el toque ' + modeLabel + '...',
+        'Paso 2/3: Aplicando el toque ' + engineTitle + '...',
         25,
         'Procesando tu temazo a ' + rate.toFixed(2) + 'x' + (useEffects ? ' con tus efectos de audio' : '') + ' :3'
       );
@@ -1641,7 +1616,7 @@
 
       const wavBlob = new Blob([wavBuffer], { type: 'audio/wav' });
       const rawName = document.getElementById('wavFileNameInput') ? document.getElementById('wavFileNameInput').value : '';
-      const cleanName = ui.sanitizeFileName(rawName, 'nightcore - mi cancion') + '.wav';
+      const cleanName = ui.sanitizeFileName(rawName, outputPrefix + 'mi cancion') + '.wav';
       const downloadUrl = URL.createObjectURL(wavBlob);
 
       window.NC.resources.registerTempObjectUrl(downloadUrl, 15000);

@@ -1,4 +1,4 @@
-/* Controles input[type="range"] estilo VLC Media Player con soporte visual Pasos/Precisión */
+/* Controles input[type="range"] estilo VLC Media Player */
 input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
@@ -22,25 +22,6 @@ input[type="range"]::-webkit-slider-runnable-track {
   background:
     linear-gradient(90deg, var(--c-mint-bright) 0%, var(--c-violet-electric) 100%) 0 0 / var(--vlc-fill, 0%) 100% no-repeat,
     var(--c-purple-dark);
-}
-
-/* Marcas discretas tipo regla VLC cuando el slider está en modo Pasos */
-input[type="range"][data-slider-mode="steps"]::-webkit-slider-runnable-track {
-  background:
-    repeating-linear-gradient(
-      90deg,
-      transparent 0,
-      transparent 18px,
-      rgba(243, 234, 255, 0.35) 18px,
-      rgba(243, 234, 255, 0.35) 20px
-    ),
-    linear-gradient(90deg, var(--c-mint-bright) 0%, var(--c-violet-electric) 100%) 0 0 / var(--vlc-fill, 0%) 100% no-repeat,
-    var(--c-purple-dark);
-}
-
-/* Borde activo menta cuando el slider está en modo Precisión */
-input[type="range"][data-slider-mode="precision"]::-webkit-slider-runnable-track {
-  box-shadow: 0 0 0 1px var(--c-mint-bright);
 }
 
 /* Deslizador rectangular estriado tipo fader VLC en WebKit/Chromium */
@@ -95,8 +76,8 @@ input[type="range"]::-moz-range-thumb {
   border-bottom: 2px solid var(--c-purple-abyss);
 }
 
-/* Foco visible sobre sliders VLC */
+/* Foco visible clásico sobre sliders VLC */
 input[type="range"]:focus-visible {
-  outline: 2px solid var(--c-mint-bright);
+  outline: 1px dotted var(--c-purple-abyss);
   outline-offset: 2px;
 }
