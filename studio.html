@@ -515,6 +515,11 @@
             <input type="range" id="bassCompSlider" min="-6" max="0" step="1" value="-2">
             <strong id="bassCompValue">-2 dB</strong>
           </div>
+          <div>
+            <label for="bassDriveSlider">Drive:</label>
+            <input type="range" id="bassDriveSlider" min="0" max="100" step="5" value="20">
+            <strong id="bassDriveValue">20%</strong>
+          </div>
         </fieldset>
       </div>
       <div class="w2k-resize-grip" data-resize-window="fx-bass" aria-hidden="true"></div>
@@ -566,6 +571,16 @@
             <input type="range" id="delayFilterSlider" min="1500" max="9000" step="500" value="4500">
             <strong id="delayFilterValue">4500 Hz</strong>
           </div>
+          <div>
+            <label for="delayHighpassSlider">Corte graves:</label>
+            <input type="range" id="delayHighpassSlider" min="60" max="600" step="20" value="220">
+            <strong id="delayHighpassValue">220 Hz</strong>
+          </div>
+          <div>
+            <label for="delayPingPongSlider">Ping-Pong:</label>
+            <input type="range" id="delayPingPongSlider" min="0" max="100" step="5" value="35">
+            <strong id="delayPingPongValue">35%</strong>
+          </div>
         </fieldset>
       </div>
       <div class="w2k-resize-grip" data-resize-window="fx-delay" aria-hidden="true"></div>
@@ -602,6 +617,19 @@
         </fieldset>
         <fieldset class="w2k-fx-subcontrols">
           <legend>Parámetros DSP</legend>
+          <div>
+            <label for="overdriveModeSelect">Carácter:</label>
+            <select id="overdriveModeSelect">
+              <option value="tape" selected>Tape (Cinta cálida)</option>
+              <option value="tube">Tube (Válvula)</option>
+              <option value="crunch">Crunch (Pegada)</option>
+            </select>
+          </div>
+          <div>
+            <label for="overdriveHighpassSlider">Corte graves:</label>
+            <input type="range" id="overdriveHighpassSlider" min="60" max="400" step="20" value="160">
+            <strong id="overdriveHighpassValue">160 Hz</strong>
+          </div>
           <div>
             <label for="overdriveToneSlider">Tono:</label>
             <input type="range" id="overdriveToneSlider" min="2000" max="10000" step="500" value="5500">

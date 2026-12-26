@@ -1763,7 +1763,7 @@
       },
       {
         prop: 'overdriveMix',
-        modeProp: 'overdriveMode',
+        modeProp: 'overdriveSliderMode',
         ctrlName: 'overdriveController',
         sliderId: 'overdriveSlider',
         modeBtnId: 'overdriveModeBtn',
@@ -2019,9 +2019,13 @@
       { id: 'bassFreqSlider', key: 'bassFreqHz' },
       { id: 'bassQSlider', key: 'bassQ' },
       { id: 'bassCompSlider', key: 'bassCompDb' },
+      { id: 'bassDriveSlider', key: 'bassDrive' },
       { id: 'delayTimeSlider', key: 'delayTimeMs' },
       { id: 'delayFeedbackSlider', key: 'delayFeedback' },
       { id: 'delayFilterSlider', key: 'delayFilterHz' },
+      { id: 'delayHighpassSlider', key: 'delayHighpassHz' },
+      { id: 'delayPingPongSlider', key: 'delayPingPong' },
+      { id: 'overdriveHighpassSlider', key: 'overdriveHighpassHz' },
       { id: 'overdriveToneSlider', key: 'overdriveToneHz' },
       { id: 'overdriveCompSlider', key: 'overdriveCompDb' }
     ];
@@ -2037,6 +2041,15 @@
           }
         });
       }
+    }
+
+    const odModeSelect = document.getElementById('overdriveModeSelect');
+    if (odModeSelect) {
+      odModeSelect.addEventListener('change', function (ev) {
+        if (window.NC.audio && typeof window.NC.audio.setEffectParam === 'function') {
+          window.NC.audio.setEffectParam('overdriveMode', ev.target.value);
+        }
+      });
     }
 
     const fxResetBtns = document.querySelectorAll('[data-fx-reset]');
