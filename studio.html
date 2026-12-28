@@ -171,14 +171,10 @@
           <legend>2. Velocidad y tono</legend>
           <div>
             <label for="rateSlider">Velocidad:</label>
-            <input type="range" id="rateSlider" min="1.00" max="1.50" step="0.05" value="1.00">
+            <input type="range" id="rateSlider" min="1.00" max="1.50" step="0.01" value="1.00">
             <strong id="rateValue">1.00x</strong>
           </div>
           <p id="naturalPitchInfo">Tono natural por velocidad: +0.00 semitonos (1.00x)</p>
-          <div>
-            <button type="button" id="rateModeBtn">Cambiar modo del slider</button>
-            <span id="rateModeLabel">Modo actual: Pasos (0.05x)</span>
-          </div>
           <div id="ratePresetsContainer">
             <span>Presets rápidos:</span>
             <span id="ratePresetButtons">
@@ -197,13 +193,9 @@
           <legend>3. Volumen y reproducción</legend>
           <div>
             <label for="volumeSlider">Volumen:</label>
-            <input type="range" id="volumeSlider" min="0" max="100" step="10" value="100">
+            <input type="range" id="volumeSlider" min="0" max="100" step="1" value="100">
             <strong id="volumeValue">100%</strong>
             <button type="button" id="muteBtn">Silenciar</button>
-          </div>
-          <div>
-            <button type="button" id="volumeModeBtn">Cambiar modo del slider</button>
-            <span id="volumeModeLabel">Modo actual: Pasos (10%)</span>
           </div>
           <div>
             <button type="button" id="playBtn">Reproducir</button>
@@ -227,8 +219,8 @@
       <div class="w2k-resize-grip" data-resize-window="audio" aria-hidden="true"></div>
     </section>
 
-    <!-- Ventana 2: Video (Experimental) -->
-    <section id="tabVideo" class="w2k-window is-inactive" data-window-id="video" aria-label="Video Experimental" hidden>
+    <!-- Ventana 2: Video.exe -->
+    <section id="tabVideo" class="w2k-window is-inactive" data-window-id="video" aria-label="Video.exe" hidden>
       <div class="w2k-titlebar" data-drag-window="video">
         <div class="w2k-titlebar-heading">
           <span class="w2k-icon-plaque"><img class="w2k-titlebar-icon" src="assets/retro/video.ico" alt=""></span>
@@ -241,7 +233,7 @@
       </div>
 
       <div class="w2k-window-body">
-        <h2>Video</h2>
+        <h2>Video.exe</h2>
 
         <fieldset>
           <legend>1. Fondo(de preferencia algo anime bro)</legend>
@@ -261,6 +253,7 @@
               <option value="date_added">Más nuevos</option>
               <option value="toplist">Top del sitio</option>
             </select>
+            <label><input type="checkbox" id="whRatio16x9Check"> Solo panorámica (16:9)</label>
           </div>
           <div>
             <button type="button" id="whSearchBtn">Buscar fondos</button>
@@ -326,10 +319,8 @@
             <summary>Controles avanzados de video</summary>
             <div>
               <label for="barCountSlider">Cantidad de barras:</label>
-              <input type="range" id="barCountSlider" min="16" max="64" step="8" value="32">
+              <input type="range" id="barCountSlider" min="16" max="64" step="1" value="32">
               <strong id="barCountValue">32 barras</strong>
-              <button type="button" id="barCountModeBtn">Cambiar modo del slider</button>
-              <span id="barCountModeLabel">Modo actual: Pasos (8)</span>
             </div>
             <div>
               <label for="titleFontSelect">Letra del título:</label>
@@ -344,11 +335,25 @@
               <input type="color" id="titleColorInput" value="#ffffff">
             </div>
             <div>
+              <label for="titlePosSelect">Posición del título:</label>
+              <select id="titlePosSelect">
+                <option value="top-left" selected>Arriba izquierda</option>
+                <option value="top-center">Arriba centro</option>
+                <option value="top-right">Arriba derecha</option>
+                <option value="center">Centro</option>
+                <option value="bottom-left">Abajo izquierda</option>
+                <option value="bottom-center">Abajo centro</option>
+                <option value="bottom-right">Abajo derecha</option>
+                <option value="hidden">Oculto</option>
+              </select>
               <label for="vizStyleSelect">Estilo del ritmo:</label>
               <select id="vizStyleSelect">
                 <option value="bars" selected>Barras clásicas</option>
                 <option value="wave">Onda retro</option>
                 <option value="both">Barras + Onda</option>
+                <option value="mirror">Barras espejo</option>
+                <option value="sides">Barras laterales</option>
+                <option value="radial">Círculo radial</option>
                 <option value="none">Solo imagen y título</option>
               </select>
             </div>
@@ -356,36 +361,30 @@
               <span>Efectos retro:</span>
               <label><input type="checkbox" id="fxBeatPulseCheck" checked> Pulso suave al ritmo</label>
               <label><input type="checkbox" id="fxScanlinesCheck"> Rayitas de tele retro</label>
-              <label><input type="checkbox" id="fxRetroGlowCheck"> Destello de color al ritmo</label>
             </div>
             <div>
               <label for="fxIntensitySlider">Intensidad del efecto visual:</label>
-              <input type="range" id="fxIntensitySlider" min="0" max="200" step="25" value="100">
+              <input type="range" id="fxIntensitySlider" min="0" max="200" step="1" value="100">
               <strong id="fxIntensityValue">100%</strong>
-              <button type="button" id="fxIntensityModeBtn">Cambiar modo del slider</button>
-              <span id="fxIntensityModeLabel">Modo actual: Pasos (25%)</span>
             </div>
-            <div>
-              <label for="brightnessSlider">Brillo de imagen:</label>
-              <input type="range" id="brightnessSlider" min="50" max="150" step="10" value="100">
-              <strong id="brightnessValue">100%</strong>
-              <button type="button" id="brightnessModeBtn">Cambiar modo del slider</button>
-              <span id="brightnessModeLabel">Modo actual: Pasos (10%)</span>
-            </div>
-            <div>
-              <label for="contrastSlider">Contraste de imagen:</label>
-              <input type="range" id="contrastSlider" min="50" max="150" step="10" value="100">
-              <strong id="contrastValue">100%</strong>
-              <button type="button" id="contrastModeBtn">Cambiar modo del slider</button>
-              <span id="contrastModeLabel">Modo actual: Pasos (10%)</span>
-            </div>
-            <div>
-              <label for="vignetteSlider">Viñeta suave:</label>
-              <input type="range" id="vignetteSlider" min="0" max="100" step="10" value="0">
-              <strong id="vignetteValue">0%</strong>
-              <button type="button" id="vignetteModeBtn">Cambiar modo del slider</button>
-              <span id="vignetteModeLabel">Modo actual: Pasos (10%)</span>
-            </div>
+            <details id="videoImageAdjustDetails">
+              <summary>Ajustes de imagen (brillo, contraste, viñeta)</summary>
+              <div>
+                <label for="brightnessSlider">Brillo de imagen:</label>
+                <input type="range" id="brightnessSlider" min="50" max="150" step="1" value="100">
+                <strong id="brightnessValue">100%</strong>
+              </div>
+              <div>
+                <label for="contrastSlider">Contraste de imagen:</label>
+                <input type="range" id="contrastSlider" min="50" max="150" step="1" value="100">
+                <strong id="contrastValue">100%</strong>
+              </div>
+              <div>
+                <label for="vignetteSlider">Viñeta suave:</label>
+                <input type="range" id="vignetteSlider" min="0" max="100" step="1" value="0">
+                <strong id="vignetteValue">0%</strong>
+              </div>
+            </details>
             <div>
               <label for="videoFormatSelect">Formato del video:</label>
               <select id="videoFormatSelect"></select>
@@ -398,7 +397,7 @@
         </fieldset>
 
         <fieldset>
-          <legend>4. Vista previa y grabación de video (Experimental)</legend>
+          <legend>4. Vista previa y grabación de video</legend>
           <canvas id="videoCanvas" width="1280" height="720"></canvas>
           <div>
             <label for="videoFileNameInput">Nombre del video:</label>
@@ -406,7 +405,7 @@
             <button type="button" id="videoRestoreNameBtn">Restaurar nombre sugerido</button>
             <button type="button" id="videoPreviewBtn">Vista previa con audio</button>
             <button type="button" id="videoStopPreviewBtn">Detener vista previa</button>
-            <button type="button" id="exportVideoBtn">Grabar y exportar video (Experimental)</button>
+            <button type="button" id="exportVideoBtn">Grabar y exportar video</button>
           </div>
         </fieldset>
       </div>
@@ -434,12 +433,8 @@
           <legend>Mezcla principal</legend>
           <div>
             <label for="reverbSlider">Reverberación:</label>
-            <input type="range" id="reverbSlider" min="0" max="100" step="10" value="0">
+            <input type="range" id="reverbSlider" min="0" max="100" step="1" value="0">
             <strong id="reverbValue">0% (Apagada)</strong>
-          </div>
-          <div>
-            <button type="button" id="reverbModeBtn">Cambiar modo del slider</button>
-            <span id="reverbModeLabel">Modo actual: Pasos (10%)</span>
           </div>
         </fieldset>
         <fieldset class="w2k-fx-subcontrols">
@@ -455,8 +450,13 @@
             <strong id="reverbPreDelayValue">15 ms</strong>
           </div>
           <div>
+            <label for="reverbHighpassSlider">Corte graves:</label>
+            <input type="range" id="reverbHighpassSlider" min="40" max="450" step="10" value="200">
+            <strong id="reverbHighpassValue">200 Hz</strong>
+          </div>
+          <div>
             <label for="reverbLowpassSlider">Corte agudos:</label>
-            <input type="range" id="reverbLowpassSlider" min="2500" max="12000" step="500" value="7000">
+            <input type="range" id="reverbLowpassSlider" min="1500" max="16000" step="500" value="7000">
             <strong id="reverbLowpassValue">7000 Hz</strong>
           </div>
         </fieldset>
@@ -485,12 +485,8 @@
           <legend>Intensidad principal</legend>
           <div>
             <label for="bassBoostSlider">Bass Boost:</label>
-            <input type="range" id="bassBoostSlider" min="0" max="100" step="10" value="0">
+            <input type="range" id="bassBoostSlider" min="0" max="100" step="1" value="0">
             <strong id="bassBoostValue">0% (Apagado)</strong>
-          </div>
-          <div>
-            <button type="button" id="bassBoostModeBtn">Cambiar modo del slider</button>
-            <span id="bassBoostModeLabel">Modo actual: Pasos (10%)</span>
           </div>
         </fieldset>
         <fieldset class="w2k-fx-subcontrols">
@@ -509,6 +505,11 @@
             <label for="bassCompSlider">Compensación:</label>
             <input type="range" id="bassCompSlider" min="-6" max="0" step="1" value="-2">
             <strong id="bassCompValue">-2 dB</strong>
+          </div>
+          <div>
+            <label for="bassDriveSlider">Drive:</label>
+            <input type="range" id="bassDriveSlider" min="0" max="100" step="5" value="20">
+            <strong id="bassDriveValue">20%</strong>
           </div>
         </fieldset>
       </div>
@@ -536,12 +537,8 @@
           <legend>Mezcla principal</legend>
           <div>
             <label for="delaySlider">Delay:</label>
-            <input type="range" id="delaySlider" min="0" max="100" step="10" value="0">
+            <input type="range" id="delaySlider" min="0" max="100" step="1" value="0">
             <strong id="delayValue">0% (Apagado)</strong>
-          </div>
-          <div>
-            <button type="button" id="delayModeBtn">Cambiar modo del slider</button>
-            <span id="delayModeLabel">Modo actual: Pasos (10%)</span>
           </div>
         </fieldset>
         <fieldset class="w2k-fx-subcontrols">
@@ -560,6 +557,16 @@
             <label for="delayFilterSlider">Filtro eco:</label>
             <input type="range" id="delayFilterSlider" min="1500" max="9000" step="500" value="4500">
             <strong id="delayFilterValue">4500 Hz</strong>
+          </div>
+          <div>
+            <label for="delayHighpassSlider">Corte graves:</label>
+            <input type="range" id="delayHighpassSlider" min="60" max="600" step="20" value="220">
+            <strong id="delayHighpassValue">220 Hz</strong>
+          </div>
+          <div>
+            <label for="delayPingPongSlider">Ping-Pong:</label>
+            <input type="range" id="delayPingPongSlider" min="0" max="100" step="5" value="35">
+            <strong id="delayPingPongValue">35%</strong>
           </div>
         </fieldset>
       </div>
@@ -587,16 +594,25 @@
           <legend>Empuje principal</legend>
           <div>
             <label for="overdriveSlider">Overdrive:</label>
-            <input type="range" id="overdriveSlider" min="0" max="100" step="10" value="0">
+            <input type="range" id="overdriveSlider" min="0" max="100" step="1" value="0">
             <strong id="overdriveValue">0% (Apagado)</strong>
-          </div>
-          <div>
-            <button type="button" id="overdriveModeBtn">Cambiar modo del slider</button>
-            <span id="overdriveModeLabel">Modo actual: Pasos (10%)</span>
           </div>
         </fieldset>
         <fieldset class="w2k-fx-subcontrols">
           <legend>Parámetros DSP</legend>
+          <div>
+            <label for="overdriveModeSelect">Carácter:</label>
+            <select id="overdriveModeSelect">
+              <option value="tape" selected>Tape (Cinta cálida)</option>
+              <option value="tube">Tube (Válvula)</option>
+              <option value="crunch">Crunch (Pegada)</option>
+            </select>
+          </div>
+          <div>
+            <label for="overdriveHighpassSlider">Corte graves:</label>
+            <input type="range" id="overdriveHighpassSlider" min="60" max="400" step="20" value="160">
+            <strong id="overdriveHighpassValue">160 Hz</strong>
+          </div>
           <div>
             <label for="overdriveToneSlider">Tono:</label>
             <input type="range" id="overdriveToneSlider" min="2000" max="10000" step="500" value="5500">

@@ -322,14 +322,8 @@
     }
   }
 
-  /* Verifica si un valor está alineado a un paso dado dentro de una tolerancia */
-  function isAlignedToStep(value, min, step) {
-    const stepsFromMin = (value - min) / step;
-    return Math.abs(stepsFromMin - Math.round(stepsFromMin)) < 1e-6;
-  }
-
-  /* Actualiza la variable CSS --vlc-fill y opcionalmente data-slider-mode sin forzar precision */
-  function syncSliderFill(inputEl, mode) {
+  /* Actualiza la variable CSS --vlc-fill para el relleno de la barra */
+  function syncSliderFill(inputEl) {
     if (!inputEl) {
       return;
     }
@@ -340,111 +334,41 @@
     const pct = span > 0 ? ((val - min) / span) * 100 : 0;
     const clampedPct = Math.min(100, Math.max(0, pct));
     inputEl.style.setProperty('--vlc-fill', clampedPct.toFixed(1) + '%');
-    if (mode === 'steps' || mode === 'precision') {
-      inputEl.setAttribute('data-slider-mode', mode);
-    } else {
-      inputEl.removeAttribute('data-slider-mode');
-    }
+    inputEl.removeAttribute('data-slider-mode');
   }
 
-  /* Crea un controlador de slider dual estilo VLC entre Pasos y Precisión */
-  function createDualSliderController(config) {
-    let mode = config.initialMode || 'steps';
-    let needsSnapOnNextMove = false;
+  /* Crea un controlador directo para un input range actualizando --vlc-fill */
+  function createSliderController(config) {
+    const inputEl = config.inputEl;
+    if (!inputEl) {
+      return null;
+    }
+    inputEl.step = String(config.step);
 
-    /* Actualiza el porcentaje de relleno VLC y el modo visual en el input range */
-    function updateVlcVisuals(val) {
-      config.inputEl.value = String(val);
-      syncSliderFill(config.inputEl, mode);
+    /* Sincroniza el valor actual y el relleno visual del slider */
+    function syncValue(val) {
+      inputEl.value = String(val);
+      syncSliderFill(inputEl);
     }
 
-    /* Sincroniza el atributo step del input sin alterar el valor actual */
-    function applyStepWithoutMutatingValue() {
-      const currentVal = config.getValue();
-      if (mode === 'precision') {
-        needsSnapOnNextMove = false;
-        config.inputEl.step = String(config.stepFine);
-        config.inputEl.value = String(currentVal);
-      } else if (isAlignedToStep(currentVal, config.min, config.stepCoarse)) {
-        needsSnapOnNextMove = false;
-        config.inputEl.step = String(config.stepCoarse);
-        config.inputEl.value = String(currentVal);
-      } else {
-        needsSnapOnNextMove = true;
-        config.inputEl.step = String(config.stepFine);
-        config.inputEl.value = String(currentVal);
-      }
-      updateVlcVisuals(currentVal);
-      if (config.modeLabelEl) {
-        config.modeLabelEl.textContent = config.formatModeLabel(mode);
-      }
-    }
-
-    /* Ajusta al escalón correspondiente en la dirección del movimiento del usuario */
-    function snapValueByDirection(rawValue, prevValue) {
-      const ratio = (rawValue - config.min) / config.stepCoarse;
-      let snappedIndex;
-      if (rawValue > prevValue) {
-        snappedIndex = Math.ceil(ratio - 1e-6);
-      } else if (rawValue < prevValue) {
-        snappedIndex = Math.floor(ratio + 1e-6);
-      } else {
-        snappedIndex = Math.round(ratio);
-      }
-      const nextValue = config.min + snappedIndex * config.stepCoarse;
-      const clamped = Math.min(config.max, Math.max(config.min, nextValue));
-      return Number(clamped.toFixed(config.decimals));
-    }
-
-    config.inputEl.addEventListener('input', function () {
-      const prevValue = config.getValue();
-      let nextValue = Number(config.inputEl.value);
+    inputEl.addEventListener('input', function () {
+      const nextValue = Number(inputEl.value);
       if (!Number.isFinite(nextValue)) {
         return;
       }
-      if (mode === 'steps' && needsSnapOnNextMove) {
-        nextValue = snapValueByDirection(nextValue, prevValue);
-        needsSnapOnNextMove = false;
-        config.inputEl.step = String(config.stepCoarse);
-        config.inputEl.value = String(nextValue);
-      } else {
-        nextValue = Number(nextValue.toFixed(config.decimals));
-      }
-      updateVlcVisuals(nextValue);
-      config.onChange(nextValue);
+      const rounded = Number(nextValue.toFixed(config.decimals));
+      syncSliderFill(inputEl);
+      config.onChange(rounded);
     });
 
-    config.modeBtnEl.addEventListener('click', function () {
-      mode = mode === 'steps' ? 'precision' : 'steps';
-      applyStepWithoutMutatingValue();
-      if (typeof config.onModeChange === 'function') {
-        config.onModeChange(mode);
-      }
-    });
-
-    applyStepWithoutMutatingValue();
+    syncValue(config.getValue());
 
     return {
-      syncValue: function (val) {
-        if (mode === 'steps' && !isAlignedToStep(val, config.min, config.stepCoarse)) {
-          needsSnapOnNextMove = true;
-          config.inputEl.step = String(config.stepFine);
-        } else if (mode === 'steps') {
-          needsSnapOnNextMove = false;
-          config.inputEl.step = String(config.stepCoarse);
-        }
-        config.inputEl.value = String(val);
-        updateVlcVisuals(val);
-      },
+      syncValue: syncValue,
       setBounds: function (newMin, newMax, newVal) {
-        config.min = newMin;
-        config.max = newMax;
-        config.inputEl.min = String(newMin);
-        config.inputEl.max = String(newMax);
-        this.syncValue(newVal);
-      },
-      getMode: function () {
-        return mode;
+        inputEl.min = String(newMin);
+        inputEl.max = String(newMax);
+        syncValue(newVal);
       }
     };
   }
@@ -1040,14 +964,6 @@
       if (window.NC.audio && typeof window.NC.audio.stop === 'function') {
         window.NC.audio.stop(true);
       }
-      if (
-        state.activeAudioEngine === 'slowed_reverb' &&
-        (!state.windows['fx-reverb'] || !state.windows['fx-reverb'].created) &&
-        window.NC.audio &&
-        typeof window.NC.audio.setEffectEnabled === 'function'
-      ) {
-        window.NC.audio.setEffectEnabled('reverb', false);
-      }
       closeWindowImmediate('audio');
       setStatus('Motor de audio cerrado. Ya puedes elegir otro en Inicio -> Audio -> Programas :D', false);
       return;
@@ -1152,6 +1068,9 @@
     state.videoCustomBuffer = null;
     state.videoCustomName = '';
     state.videoNameEdited = false;
+    const audioOpen = Boolean(state.windows.audio && state.windows.audio.created);
+    state.videoAudioMode = audioOpen ? 'engine' : 'custom';
+    state.videoForcedCustomByLock = !audioOpen;
 
     const localImgInput = document.getElementById('localImageInput');
     if (localImgInput) {
@@ -1170,6 +1089,9 @@
       window.NC.video.resetAdvancedControls();
       window.NC.video.refreshAudioSummary();
       window.NC.video.syncSuggestedVideoName(true);
+      if (typeof window.NC.video.updateImageQualityHint === 'function') {
+        window.NC.video.updateImageQualityHint();
+      }
       window.NC.video.drawFrame();
     }
     if (window.NC.audio) {
@@ -1595,6 +1517,13 @@
       });
     }
 
+    const confirmModalEl = document.getElementById('confirmModal');
+    if (confirmModalEl) {
+      confirmModalEl.addEventListener('cancel', function () {
+        pendingConfirmAction = null;
+      });
+    }
+
     const windowSections = document.querySelectorAll('.w2k-window[data-window-id]');
     for (let i = 0; i < windowSections.length; i += 1) {
       windowSections[i].addEventListener('pointerdown', function (ev) {
@@ -1681,16 +1610,10 @@
       });
     }
 
-    const rateController = createDualSliderController({
+    const rateController = createSliderController({
       inputEl: document.getElementById('rateSlider'),
-      modeBtnEl: document.getElementById('rateModeBtn'),
-      modeLabelEl: document.getElementById('rateModeLabel'),
-      min: 1.0,
-      max: 1.5,
-      stepCoarse: 0.05,
-      stepFine: 0.01,
+      step: 0.01,
       decimals: 2,
-      initialMode: 'steps',
       getValue: function () {
         return state.playbackRate;
       },
@@ -1698,25 +1621,13 @@
         if (window.NC.audio) {
           window.NC.audio.setRate(newRate);
         }
-      },
-      onModeChange: function (newMode) {
-        state.rateMode = newMode;
-      },
-      formatModeLabel: function (mode) {
-        return mode === 'steps' ? 'Modo actual: Pasos (0.05x)' : 'Modo actual: Precisión (0.01x)';
       }
     });
 
-    const volumeController = createDualSliderController({
+    const volumeController = createSliderController({
       inputEl: document.getElementById('volumeSlider'),
-      modeBtnEl: document.getElementById('volumeModeBtn'),
-      modeLabelEl: document.getElementById('volumeModeLabel'),
-      min: 0,
-      max: 100,
-      stepCoarse: 10,
-      stepFine: 1,
+      step: 1,
       decimals: 0,
-      initialMode: 'steps',
       getValue: function () {
         return state.volume;
       },
@@ -1724,66 +1635,42 @@
         if (window.NC.audio) {
           window.NC.audio.setVolume(newVolume);
         }
-      },
-      onModeChange: function (newMode) {
-        state.volumeMode = newMode;
-      },
-      formatModeLabel: function (mode) {
-        return mode === 'steps' ? 'Modo actual: Pasos (10%)' : 'Modo actual: Precisión (1%)';
       }
     });
 
     const audioEffectConfigs = [
       {
         prop: 'reverbMix',
-        modeProp: 'reverbMode',
         ctrlName: 'reverbController',
         sliderId: 'reverbSlider',
-        modeBtnId: 'reverbModeBtn',
-        modeLabelId: 'reverbModeLabel',
         setter: 'setReverbMix'
       },
       {
         prop: 'bassBoost',
-        modeProp: 'bassBoostMode',
         ctrlName: 'bassBoostController',
         sliderId: 'bassBoostSlider',
-        modeBtnId: 'bassBoostModeBtn',
-        modeLabelId: 'bassBoostModeLabel',
         setter: 'setBassBoost'
       },
       {
         prop: 'delayMix',
-        modeProp: 'delayMode',
         ctrlName: 'delayController',
         sliderId: 'delaySlider',
-        modeBtnId: 'delayModeBtn',
-        modeLabelId: 'delayModeLabel',
         setter: 'setDelayMix'
       },
       {
         prop: 'overdriveMix',
-        modeProp: 'overdriveMode',
         ctrlName: 'overdriveController',
         sliderId: 'overdriveSlider',
-        modeBtnId: 'overdriveModeBtn',
-        modeLabelId: 'overdriveModeLabel',
         setter: 'setOverdriveMix'
       }
     ];
 
     for (let i = 0; i < audioEffectConfigs.length; i += 1) {
       const cfg = audioEffectConfigs[i];
-      window.NC.ui[cfg.ctrlName] = createDualSliderController({
+      window.NC.ui[cfg.ctrlName] = createSliderController({
         inputEl: document.getElementById(cfg.sliderId),
-        modeBtnEl: document.getElementById(cfg.modeBtnId),
-        modeLabelEl: document.getElementById(cfg.modeLabelId),
-        min: 0,
-        max: 100,
-        stepCoarse: 10,
-        stepFine: 1,
+        step: 1,
         decimals: 0,
-        initialMode: 'steps',
         getValue: function () {
           return state[cfg.prop];
         },
@@ -1791,26 +1678,14 @@
           if (window.NC.audio && typeof window.NC.audio[cfg.setter] === 'function') {
             window.NC.audio[cfg.setter](newVal);
           }
-        },
-        onModeChange: function (newMode) {
-          state[cfg.modeProp] = newMode;
-        },
-        formatModeLabel: function (mode) {
-          return mode === 'steps' ? 'Modo actual: Pasos (10%)' : 'Modo actual: Precisión (1%)';
         }
       });
     }
 
-    const barCountController = createDualSliderController({
+    const barCountController = createSliderController({
       inputEl: document.getElementById('barCountSlider'),
-      modeBtnEl: document.getElementById('barCountModeBtn'),
-      modeLabelEl: document.getElementById('barCountModeLabel'),
-      min: 16,
-      max: 64,
-      stepCoarse: 8,
-      stepFine: 1,
+      step: 1,
       decimals: 0,
-      initialMode: 'steps',
       getValue: function () {
         return state.videoBarCount;
       },
@@ -1818,25 +1693,13 @@
         if (window.NC.video) {
           window.NC.video.setVisualSetting('barCount', newVal);
         }
-      },
-      onModeChange: function (newMode) {
-        state.videoBarCountMode = newMode;
-      },
-      formatModeLabel: function (mode) {
-        return mode === 'steps' ? 'Modo actual: Pasos (8)' : 'Modo actual: Precisión (1)';
       }
     });
 
-    const fxIntensityController = createDualSliderController({
+    const fxIntensityController = createSliderController({
       inputEl: document.getElementById('fxIntensitySlider'),
-      modeBtnEl: document.getElementById('fxIntensityModeBtn'),
-      modeLabelEl: document.getElementById('fxIntensityModeLabel'),
-      min: 0,
-      max: 200,
-      stepCoarse: 25,
-      stepFine: 1,
+      step: 1,
       decimals: 0,
-      initialMode: 'steps',
       getValue: function () {
         return state.videoFxIntensity;
       },
@@ -1844,25 +1707,13 @@
         if (window.NC.video) {
           window.NC.video.setVisualSetting('intensity', newVal);
         }
-      },
-      onModeChange: function (newMode) {
-        state.videoFxMode = newMode;
-      },
-      formatModeLabel: function (mode) {
-        return mode === 'steps' ? 'Modo actual: Pasos (25%)' : 'Modo actual: Precisión (1%)';
       }
     });
 
-    const brightnessController = createDualSliderController({
+    const brightnessController = createSliderController({
       inputEl: document.getElementById('brightnessSlider'),
-      modeBtnEl: document.getElementById('brightnessModeBtn'),
-      modeLabelEl: document.getElementById('brightnessModeLabel'),
-      min: 50,
-      max: 150,
-      stepCoarse: 10,
-      stepFine: 1,
+      step: 1,
       decimals: 0,
-      initialMode: 'steps',
       getValue: function () {
         return state.videoBrightness;
       },
@@ -1870,25 +1721,13 @@
         if (window.NC.video) {
           window.NC.video.setVisualSetting('brightness', newVal);
         }
-      },
-      onModeChange: function (newMode) {
-        state.videoBrightnessMode = newMode;
-      },
-      formatModeLabel: function (mode) {
-        return mode === 'steps' ? 'Modo actual: Pasos (10%)' : 'Modo actual: Precisión (1%)';
       }
     });
 
-    const contrastController = createDualSliderController({
+    const contrastController = createSliderController({
       inputEl: document.getElementById('contrastSlider'),
-      modeBtnEl: document.getElementById('contrastModeBtn'),
-      modeLabelEl: document.getElementById('contrastModeLabel'),
-      min: 50,
-      max: 150,
-      stepCoarse: 10,
-      stepFine: 1,
+      step: 1,
       decimals: 0,
-      initialMode: 'steps',
       getValue: function () {
         return state.videoContrast;
       },
@@ -1896,25 +1735,13 @@
         if (window.NC.video) {
           window.NC.video.setVisualSetting('contrast', newVal);
         }
-      },
-      onModeChange: function (newMode) {
-        state.videoContrastMode = newMode;
-      },
-      formatModeLabel: function (mode) {
-        return mode === 'steps' ? 'Modo actual: Pasos (10%)' : 'Modo actual: Precisión (1%)';
       }
     });
 
-    const vignetteController = createDualSliderController({
+    const vignetteController = createSliderController({
       inputEl: document.getElementById('vignetteSlider'),
-      modeBtnEl: document.getElementById('vignetteModeBtn'),
-      modeLabelEl: document.getElementById('vignetteModeLabel'),
-      min: 0,
-      max: 100,
-      stepCoarse: 10,
-      stepFine: 1,
+      step: 1,
       decimals: 0,
-      initialMode: 'steps',
       getValue: function () {
         return state.videoVignette;
       },
@@ -1922,12 +1749,6 @@
         if (window.NC.video) {
           window.NC.video.setVisualSetting('vignette', newVal);
         }
-      },
-      onModeChange: function (newMode) {
-        state.videoVignetteMode = newMode;
-      },
-      formatModeLabel: function (mode) {
-        return mode === 'steps' ? 'Modo actual: Pasos (10%)' : 'Modo actual: Precisión (1%)';
       }
     });
 
@@ -2014,13 +1835,18 @@
     const fxSubSliders = [
       { id: 'reverbDecaySlider', key: 'reverbDecay' },
       { id: 'reverbPreDelaySlider', key: 'reverbPreDelayMs' },
+      { id: 'reverbHighpassSlider', key: 'reverbHighpassHz' },
       { id: 'reverbLowpassSlider', key: 'reverbLowpassHz' },
       { id: 'bassFreqSlider', key: 'bassFreqHz' },
       { id: 'bassQSlider', key: 'bassQ' },
       { id: 'bassCompSlider', key: 'bassCompDb' },
+      { id: 'bassDriveSlider', key: 'bassDrive' },
       { id: 'delayTimeSlider', key: 'delayTimeMs' },
       { id: 'delayFeedbackSlider', key: 'delayFeedback' },
       { id: 'delayFilterSlider', key: 'delayFilterHz' },
+      { id: 'delayHighpassSlider', key: 'delayHighpassHz' },
+      { id: 'delayPingPongSlider', key: 'delayPingPong' },
+      { id: 'overdriveHighpassSlider', key: 'overdriveHighpassHz' },
       { id: 'overdriveToneSlider', key: 'overdriveToneHz' },
       { id: 'overdriveCompSlider', key: 'overdriveCompDb' }
     ];
@@ -2028,14 +1854,23 @@
       const subCfg = fxSubSliders[i];
       const subEl = document.getElementById(subCfg.id);
       if (subEl) {
-        syncSliderFill(subEl, 'steps');
+        syncSliderFill(subEl);
         subEl.addEventListener('input', function (ev) {
-          syncSliderFill(ev.target, 'steps');
+          syncSliderFill(ev.target);
           if (window.NC.audio && typeof window.NC.audio.setEffectParam === 'function') {
             window.NC.audio.setEffectParam(subCfg.key, Number(ev.target.value));
           }
         });
       }
+    }
+
+    const odModeSelect = document.getElementById('overdriveModeSelect');
+    if (odModeSelect) {
+      odModeSelect.addEventListener('change', function (ev) {
+        if (window.NC.audio && typeof window.NC.audio.setEffectParam === 'function') {
+          window.NC.audio.setEffectParam('overdriveMode', ev.target.value);
+        }
+      });
     }
 
     const fxResetBtns = document.querySelectorAll('[data-fx-reset]');
@@ -2128,6 +1963,12 @@
       }
     });
 
+    document.getElementById('titlePosSelect').addEventListener('change', function (ev) {
+      if (window.NC.video) {
+        window.NC.video.setVisualSetting('titlePos', ev.target.value);
+      }
+    });
+
     document.getElementById('vizStyleSelect').addEventListener('change', function (ev) {
       if (window.NC.video) {
         window.NC.video.setVisualSetting('vizStyle', ev.target.value);
@@ -2146,11 +1987,16 @@
       }
     });
 
-    document.getElementById('fxRetroGlowCheck').addEventListener('change', function (ev) {
-      if (window.NC.video) {
-        window.NC.video.setVisualSetting('retroGlow', ev.target.checked);
-      }
-    });
+    const whRatioCheck = document.getElementById('whRatio16x9Check');
+    if (whRatioCheck) {
+      whRatioCheck.addEventListener('change', function (ev) {
+        state.whAspectRatio = ev.target.checked ? '16x9' : '';
+        state.whApiCache.clear();
+        if (window.NC.wallhaven && typeof window.NC.wallhaven.searchFromFilters === 'function') {
+          window.NC.wallhaven.searchFromFilters();
+        }
+      });
+    }
 
     document.getElementById('videoRestoreNameBtn').addEventListener('click', function () {
       if (window.NC.video) {
@@ -2257,7 +2103,7 @@
     setChibiSprite: setChibiSprite,
     setChibiPose: setChibiPose,
     initWaveElement: initWaveElement,
-    createDualSliderController: createDualSliderController,
+    createSliderController: createSliderController,
     syncSliderFill: syncSliderFill,
     renderRatePresets: renderRatePresets,
     openModal: openModal,

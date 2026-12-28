@@ -9,7 +9,8 @@
   let isStartingPlayback = false;
 
   const reverbImpulseCache = new Map();
-  let overdriveCurveCache = null;
+  let overdriveCurveCache = {};
+  let bassDriveCurveCache = null;
   const MAX_AUDIO_FILE_BYTES = 200 * 1024 * 1024;
   const MAX_WAV_BYTES = 500 * 1024 * 1024;
   const WARN_DURATION_SECONDS = 600;
@@ -140,8 +141,8 @@
         const progress = i / length;
         const decay = Math.pow(1 - progress, 3.2);
         const white = (Math.random() * 2 - 1) * decay;
-        last = last * 0.68 + white * 0.32;
-        data[i] = last * 0.8;
+        last = last * 0.38 + white * 0.62;
+        data[i] = last * 0.85;
       }
     }
 
@@ -166,19 +167,41 @@
     param.setTargetAtTime(targetValue, ctx.currentTime, PARAM_SMOOTH_TC);
   }
 
-  /* Genera o reutiliza una curva cálida de soft-clipping para WaveShaperNode */
-  function getOrCreateOverdriveCurve() {
-    if (overdriveCurveCache) {
-      return overdriveCurveCache;
+  /* Genera o reutiliza una curva de saturación según el carácter elegido (tape, tube o crunch) */
+  function getOrCreateOverdriveCurve(mode) {
+    const key = mode === 'tube' || mode === 'crunch' ? mode : 'tape';
+    if (overdriveCurveCache[key]) {
+      return overdriveCurveCache[key];
     }
     const samples = 4096;
     const curve = new Float32Array(samples);
-    const norm = Math.tanh(3.5);
     for (let i = 0; i < samples; i += 1) {
       const x = (i * 2) / (samples - 1) - 1;
-      curve[i] = Math.tanh(x * 3.5) / norm;
+      if (key === 'tube') {
+        curve[i] = x >= 0 ? Math.tanh(x * 2.6) / Math.tanh(2.6) : Math.tanh(x * 1.8) / Math.tanh(1.8);
+      } else if (key === 'crunch') {
+        curve[i] = Math.tanh(x * 3.4) / Math.tanh(3.4);
+      } else {
+        curve[i] = Math.tanh(x * 2.1) / Math.tanh(2.1);
+      }
     }
-    overdriveCurveCache = curve;
+    overdriveCurveCache[key] = curve;
+    return curve;
+  }
+
+  /* Genera o reutiliza una curva suave de saturación cálida para Bass Boost */
+  function getOrCreateBassDriveCurve() {
+    if (bassDriveCurveCache) {
+      return bassDriveCurveCache;
+    }
+    const samples = 2048;
+    const curve = new Float32Array(samples);
+    const norm = Math.tanh(2.2);
+    for (let i = 0; i < samples; i += 1) {
+      const x = (i * 2) / (samples - 1) - 1;
+      curve[i] = Math.tanh(x * 2.2) / norm;
+    }
+    bassDriveCurveCache = curve;
     return curve;
   }
 
@@ -237,19 +260,25 @@
       reverbMix: Number(state.reverbMix) || 0,
       reverbDecay: Number(state.reverbDecay) || 2.4,
       reverbPreDelayMs: Number(state.reverbPreDelayMs) || 15,
+      reverbHighpassHz: Number(state.reverbHighpassHz) || 200,
       reverbLowpassHz: Number(state.reverbLowpassHz) || 7000,
       bassEnabled: Boolean(state.bassEnabled),
       bassBoost: Number(state.bassBoost) || 0,
       bassFreqHz: Number(state.bassFreqHz) || 100,
       bassQ: Number(state.bassQ) || 0.7,
       bassCompDb: Number(state.bassCompDb) || 0,
+      bassDrive: Number(state.bassDrive) || 0,
       delayEnabled: Boolean(state.delayEnabled),
       delayMix: Number(state.delayMix) || 0,
       delayTimeMs: Number(state.delayTimeMs) || 280,
       delayFeedback: Number(state.delayFeedback) || 35,
       delayFilterHz: Number(state.delayFilterHz) || 4500,
+      delayHighpassHz: Number(state.delayHighpassHz) || 220,
+      delayPingPong: Number(state.delayPingPong) || 0,
       overdriveEnabled: Boolean(state.overdriveEnabled),
       overdriveMix: Number(state.overdriveMix) || 0,
+      overdriveMode: state.overdriveMode || 'tape',
+      overdriveHighpassHz: Number(state.overdriveHighpassHz) || 160,
       overdriveToneHz: Number(state.overdriveToneHz) || 5500,
       overdriveCompDb: Number(state.overdriveCompDb) || 0
     };
@@ -286,7 +315,8 @@
       const timeSec = Math.max(0.08, Math.min(0.65, (Number(s.delayTimeMs) || 280) / 1000));
       const fb = Math.max(0.01, Math.min(0.75, (Number(s.delayFeedback) || 0) / 100));
       const echoes = fb <= 0.01 ? 1 : Math.ceil(Math.log(0.001) / Math.log(fb));
-      delayTail = Math.min(12.0, Math.max(DELAY_TAIL_SECONDS, echoes * timeSec));
+      const ppExtra = Number(s.delayPingPong) > 0 ? timeSec * 0.5 : 0;
+      delayTail = Math.min(12.0, Math.max(DELAY_TAIL_SECONDS, echoes * timeSec + ppExtra));
     }
 
     return Math.max(reverbTail, delayTail);
@@ -329,29 +359,36 @@
       reverbMix: typeof opts.reverbMix === 'number' ? opts.reverbMix : state.reverbMix,
       reverbDecay: typeof opts.reverbDecay === 'number' ? opts.reverbDecay : state.reverbDecay,
       reverbPreDelayMs: typeof opts.reverbPreDelayMs === 'number' ? opts.reverbPreDelayMs : state.reverbPreDelayMs,
+      reverbHighpassHz: typeof opts.reverbHighpassHz === 'number' ? opts.reverbHighpassHz : state.reverbHighpassHz,
       reverbLowpassHz: typeof opts.reverbLowpassHz === 'number' ? opts.reverbLowpassHz : state.reverbLowpassHz,
       bassEnabled: typeof opts.bassEnabled === 'boolean' ? opts.bassEnabled : Boolean(state.bassEnabled),
       bassBoost: typeof opts.bassBoost === 'number' ? opts.bassBoost : state.bassBoost,
       bassFreqHz: typeof opts.bassFreqHz === 'number' ? opts.bassFreqHz : state.bassFreqHz,
       bassQ: typeof opts.bassQ === 'number' ? opts.bassQ : state.bassQ,
       bassCompDb: typeof opts.bassCompDb === 'number' ? opts.bassCompDb : state.bassCompDb,
+      bassDrive: typeof opts.bassDrive === 'number' ? opts.bassDrive : state.bassDrive,
       delayEnabled: typeof opts.delayEnabled === 'boolean' ? opts.delayEnabled : Boolean(state.delayEnabled),
       delayMix: typeof opts.delayMix === 'number' ? opts.delayMix : state.delayMix,
       delayTimeMs: typeof opts.delayTimeMs === 'number' ? opts.delayTimeMs : state.delayTimeMs,
       delayFeedback: typeof opts.delayFeedback === 'number' ? opts.delayFeedback : state.delayFeedback,
       delayFilterHz: typeof opts.delayFilterHz === 'number' ? opts.delayFilterHz : state.delayFilterHz,
+      delayHighpassHz: typeof opts.delayHighpassHz === 'number' ? opts.delayHighpassHz : state.delayHighpassHz,
+      delayPingPong: typeof opts.delayPingPong === 'number' ? opts.delayPingPong : state.delayPingPong,
       overdriveEnabled: typeof opts.overdriveEnabled === 'boolean' ? opts.overdriveEnabled : Boolean(state.overdriveEnabled),
       overdriveMix: typeof opts.overdriveMix === 'number' ? opts.overdriveMix : state.overdriveMix,
+      overdriveMode: typeof opts.overdriveMode === 'string' ? opts.overdriveMode : state.overdriveMode,
+      overdriveHighpassHz: typeof opts.overdriveHighpassHz === 'number' ? opts.overdriveHighpassHz : state.overdriveHighpassHz,
       overdriveToneHz: typeof opts.overdriveToneHz === 'number' ? opts.overdriveToneHz : state.overdriveToneHz,
       overdriveCompDb: typeof opts.overdriveCompDb === 'number' ? opts.overdriveCompDb : state.overdriveCompDb
     };
 
     const bassFilter = ctx.createBiquadFilter();
-    bassFilter.type = 'peaking';
+    bassFilter.type = 'lowshelf';
     bassFilter.frequency.value = current.bassFreqHz;
     bassFilter.Q.value = current.bassQ;
     bassFilter.gain.value = 0;
 
+    const bassDryGain = ctx.createGain();
     const bassCompGain = ctx.createGain();
     const shaperDryGain = ctx.createGain();
     const preFxBus = ctx.createGain();
@@ -359,25 +396,32 @@
     const outBus = ctx.createGain();
 
     const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -6;
-    compressor.knee.value = 12;
-    compressor.ratio.value = 4;
-    compressor.attack.value = 0.005;
-    compressor.release.value = 0.15;
+    compressor.threshold.value = -4;
+    compressor.knee.value = 16;
+    compressor.ratio.value = 2.8;
+    compressor.attack.value = 0.015;
+    compressor.release.value = 0.22;
 
     inputNode.connect(bassFilter);
-    bassFilter.connect(bassCompGain);
+    bassFilter.connect(bassDryGain);
+    bassDryGain.connect(bassCompGain);
     bassCompGain.connect(shaperDryGain);
     shaperDryGain.connect(preFxBus);
     preFxBus.connect(dryGain);
     dryGain.connect(outBus);
     outBus.connect(compressor);
 
+    let bassDriveGain = null;
+    let bassShaper = null;
+    let bassDriveWetGain = null;
+
+    let overdriveHp = null;
     let driveGain = null;
     let waveShaper = null;
     let overdriveTone = null;
     let overdriveComp = null;
     let shaperWetGain = null;
+    let lastOverdriveMode = '';
 
     let reverbPreDelay = null;
     let convolver = null;
@@ -387,15 +431,41 @@
     let lastImpulseDecay = 0;
 
     let delayNode = null;
+    let delayHp = null;
     let delayLp = null;
     let delayFeedback = null;
+    let delaySplitter = null;
+    let delayPingDelay = null;
+    let delayDirectGain = null;
+    let delayDirectR = null;
+    let delayPingGain = null;
+    let delayMerger = null;
     let delayWetGain = null;
     let disposed = false;
 
+    /* Desconecta y libera la rama de saturación suave de Bass Boost */
+    function releaseBassDrive() {
+      safeDisconnectTarget(bassFilter, bassDriveGain);
+      safeDisconnect(bassDriveGain);
+      bassDriveGain = null;
+      if (bassShaper) {
+        safeDisconnect(bassShaper);
+        bassShaper.curve = null;
+        bassShaper = null;
+      }
+      safeDisconnect(bassDriveWetGain);
+      bassDriveWetGain = null;
+    }
+
     /* Desconecta y libera la rama de overdrive si está apagada */
     function releaseOverdrive() {
-      safeDisconnectTarget(bassCompGain, driveGain);
+      if (shaperWetGain) {
+        shaperWetGain.gain.value = 0;
+      }
+      safeDisconnectTarget(bassCompGain, overdriveHp);
+      safeDisconnect(overdriveHp);
       safeDisconnect(driveGain);
+      overdriveHp = null;
       driveGain = null;
       if (waveShaper) {
         safeDisconnect(waveShaper);
@@ -408,6 +478,7 @@
       overdriveTone = null;
       overdriveComp = null;
       shaperWetGain = null;
+      lastOverdriveMode = '';
     }
 
     /* Desconecta y libera la rama de reverberación y sus filtros */
@@ -429,35 +500,94 @@
       lastImpulseDecay = 0;
     }
 
-    /* Desconecta y libera el DelayNode y su lazo de retroalimentación */
+    /* Desconecta y libera el DelayNode, filtros y etapa ping-pong sin clics */
     function releaseDelay() {
+      if (delayFeedback) {
+        delayFeedback.gain.value = 0;
+      }
+      if (delayWetGain) {
+        delayWetGain.gain.value = 0;
+      }
       safeDisconnectTarget(preFxBus, delayNode);
       safeDisconnect(delayNode);
       delayNode = null;
+      safeDisconnect(delayHp);
       safeDisconnect(delayLp);
       safeDisconnect(delayFeedback);
+      safeDisconnect(delaySplitter);
+      safeDisconnect(delayPingDelay);
+      safeDisconnect(delayDirectGain);
+      safeDisconnect(delayDirectR);
+      safeDisconnect(delayPingGain);
+      safeDisconnect(delayMerger);
       safeDisconnect(delayWetGain);
+      delayHp = null;
       delayLp = null;
       delayFeedback = null;
+      delaySplitter = null;
+      delayPingDelay = null;
+      delayDirectGain = null;
+      delayDirectR = null;
+      delayPingGain = null;
+      delayMerger = null;
       delayWetGain = null;
     }
 
-    /* Sincroniza Bass Boost con curva gradual, frecuencia, Q efectivo y compensación suavizada */
+    /* Sincroniza Bass Boost con filtro lowshelf, compensación gradual y saturación suave */
     function syncBass(immediate) {
       const active = current.bassEnabled && current.bassBoost > 0;
       const norm = active ? Math.max(0, Math.min(1, current.bassBoost / 100)) : 0;
-      const gainDb = norm > 0 ? Math.pow(norm, 0.85) * 9 : 0;
+      const driveNorm = active ? Math.max(0, Math.min(1, (Number(current.bassDrive) || 0) / 100)) : 0;
+      const gainDb = norm > 0 ? Math.pow(norm, 0.85) * 12 : 0;
+
       applyAudioParam(bassFilter.frequency, Math.max(50, Math.min(180, current.bassFreqHz)), ctx, immediate);
       applyAudioParam(bassFilter.Q, Math.max(0.4, Math.min(1.4, current.bassQ)), ctx, immediate);
       applyAudioParam(bassFilter.gain, gainDb, ctx, immediate);
-      const compDb = active ? Math.max(-6, Math.min(0, current.bassCompDb)) * norm : 0;
+
+      const compDb = active ? Math.max(-6, Math.min(0, current.bassCompDb)) * norm * 0.5 : 0;
       applyAudioParam(bassCompGain.gain, dbToGain(compDb), ctx, immediate);
+
+      if (driveNorm <= 0) {
+        applyAudioParam(bassDryGain.gain, 1, ctx, immediate);
+        if (bassDriveWetGain) {
+          applyAudioParam(bassDriveWetGain.gain, 0, ctx, immediate);
+        }
+        if (immediate) {
+          releaseBassDrive();
+        }
+        return;
+      }
+
+      if (!bassShaper) {
+        try {
+          bassDriveGain = ctx.createGain();
+          bassShaper = ctx.createWaveShaper();
+          bassShaper.curve = getOrCreateBassDriveCurve();
+          bassShaper.oversample = '2x';
+          bassDriveWetGain = ctx.createGain();
+
+          bassFilter.connect(bassDriveGain);
+          bassDriveGain.connect(bassShaper);
+          bassShaper.connect(bassDriveWetGain);
+          bassDriveWetGain.connect(bassCompGain);
+        } catch (err) {
+          console.warn('No se pudo inicializar saturación de graves:', err);
+          releaseBassDrive();
+          applyAudioParam(bassDryGain.gain, 1, ctx, immediate);
+          return;
+        }
+      }
+
+      applyAudioParam(bassDryGain.gain, 1 - driveNorm * norm * 0.15, ctx, immediate);
+      applyAudioParam(bassDriveGain.gain, 1 + driveNorm * 1.4, ctx, immediate);
+      applyAudioParam(bassDriveWetGain.gain, driveNorm * norm * 0.35, ctx, immediate);
     }
 
-    /* Sincroniza Overdrive con suavizado en empuje, tono y compensación */
+    /* Sincroniza Overdrive con pasa-altos previo, carácter (tape/tube/crunch) y tono musical */
     function syncOverdrive(immediate) {
       const active = current.overdriveEnabled && current.overdriveMix > 0;
       const norm = active ? Math.max(0, Math.min(1, current.overdriveMix / 100)) : 0;
+      const mode = current.overdriveMode === 'tube' || current.overdriveMode === 'crunch' ? current.overdriveMode : 'tape';
 
       if (norm <= 0) {
         applyAudioParam(shaperDryGain.gain, 1, ctx, immediate);
@@ -474,16 +604,20 @@
 
       if (!waveShaper) {
         try {
+          overdriveHp = ctx.createBiquadFilter();
+          overdriveHp.type = 'highpass';
           driveGain = ctx.createGain();
           waveShaper = ctx.createWaveShaper();
-          waveShaper.curve = getOrCreateOverdriveCurve();
+          waveShaper.curve = getOrCreateOverdriveCurve(mode);
           waveShaper.oversample = '2x';
+          lastOverdriveMode = mode;
           overdriveTone = ctx.createBiquadFilter();
           overdriveTone.type = 'lowpass';
           overdriveComp = ctx.createGain();
           shaperWetGain = ctx.createGain();
 
-          bassCompGain.connect(driveGain);
+          bassCompGain.connect(overdriveHp);
+          overdriveHp.connect(driveGain);
           driveGain.connect(waveShaper);
           waveShaper.connect(overdriveTone);
           overdriveTone.connect(overdriveComp);
@@ -495,15 +629,21 @@
           applyAudioParam(shaperDryGain.gain, 1, ctx, immediate);
           return;
         }
+      } else if (lastOverdriveMode !== mode) {
+        waveShaper.curve = getOrCreateOverdriveCurve(mode);
+        lastOverdriveMode = mode;
       }
 
-      applyAudioParam(driveGain.gain, 1 + norm * 2.5, ctx, immediate);
-      applyAudioParam(overdriveTone.frequency, Math.max(2000, Math.min(10000, current.overdriveToneHz)), ctx, immediate);
+      const driveScale = mode === 'crunch' ? 2.5 : (mode === 'tube' ? 2.0 : 1.6);
+      const toneCeiling = mode === 'crunch' ? 8500 : (mode === 'tube' ? 7800 : 7200);
+      applyAudioParam(overdriveHp.frequency, Math.max(60, Math.min(400, Number(current.overdriveHighpassHz) || 160)), ctx, immediate);
+      applyAudioParam(driveGain.gain, 1 + norm * driveScale, ctx, immediate);
+      applyAudioParam(overdriveTone.frequency, Math.max(2000, Math.min(toneCeiling, current.overdriveToneHz)), ctx, immediate);
       applyAudioParam(overdriveComp.gain, dbToGain(Math.max(-8, Math.min(0, current.overdriveCompDb)) * norm), ctx, immediate);
-      applyAudioParam(shaperWetGain.gain, norm * 0.7, ctx, immediate);
+      applyAudioParam(shaperWetGain.gain, norm * 0.68, ctx, immediate);
     }
 
-    /* Sincroniza Reverberación con pre-delay, decay y filtro pasa-bajos en rama wet */
+    /* Sincroniza Reverberación con pre-delay, decay y filtros pasa-altos/bajos en rama wet */
     function syncReverb(immediate) {
       const active = current.reverbEnabled && current.reverbMix > 0;
       const norm = active ? Math.max(0, Math.min(1, current.reverbMix / 100)) : 0;
@@ -519,7 +659,7 @@
         return;
       }
 
-      applyAudioParam(dryGain.gain, 1 - norm * 0.25, ctx, immediate);
+      applyAudioParam(dryGain.gain, 1 - norm * 0.35, ctx, immediate);
 
       const safeDecay = Math.max(0.8, Math.min(4.5, Number(current.reverbDecay) || REVERB_IMPULSE_SECONDS));
       if (!convolver) {
@@ -531,7 +671,6 @@
 
           reverbHp = ctx.createBiquadFilter();
           reverbHp.type = 'highpass';
-          reverbHp.frequency.value = 200;
 
           reverbLp = ctx.createBiquadFilter();
           reverbLp.type = 'lowpass';
@@ -556,11 +695,12 @@
       }
 
       applyAudioParam(reverbPreDelay.delayTime, Math.max(0, Math.min(0.08, current.reverbPreDelayMs / 1000)), ctx, immediate);
-      applyAudioParam(reverbLp.frequency, Math.max(2500, Math.min(12000, current.reverbLowpassHz)), ctx, immediate);
-      applyAudioParam(reverbWetGain.gain, norm * 0.75, ctx, immediate);
+      applyAudioParam(reverbHp.frequency, Math.max(40, Math.min(450, Number(current.reverbHighpassHz) || 200)), ctx, immediate);
+      applyAudioParam(reverbLp.frequency, Math.max(1500, Math.min(16000, Number(current.reverbLowpassHz) || 7000)), ctx, immediate);
+      applyAudioParam(reverbWetGain.gain, norm * 1.1, ctx, immediate);
     }
 
-    /* Sincroniza Delay con tiempo, feedback suavizado y filtro en lazo */
+    /* Sincroniza Delay con tiempo, feedback, corte de graves/agudos y apertura ping-pong */
     function syncDelay(immediate) {
       const active = current.delayEnabled && current.delayMix > 0;
       const norm = active ? Math.max(0, Math.min(1, current.delayMix / 100)) : 0;
@@ -581,16 +721,36 @@
       if (!delayNode) {
         try {
           delayNode = ctx.createDelay(1.0);
+          delayHp = ctx.createBiquadFilter();
+          delayHp.type = 'highpass';
           delayLp = ctx.createBiquadFilter();
           delayLp.type = 'lowpass';
           delayFeedback = ctx.createGain();
+          delaySplitter = ctx.createChannelSplitter(2);
+          delayPingDelay = ctx.createDelay(1.0);
+          delayDirectGain = ctx.createGain();
+          delayDirectR = ctx.createGain();
+          delayPingGain = ctx.createGain();
+          delayMerger = ctx.createChannelMerger(2);
           delayWetGain = ctx.createGain();
 
           preFxBus.connect(delayNode);
-          delayNode.connect(delayLp);
+          delayNode.connect(delayHp);
+          delayHp.connect(delayLp);
           delayLp.connect(delayFeedback);
           delayFeedback.connect(delayNode);
-          delayLp.connect(delayWetGain);
+
+          delayLp.connect(delaySplitter);
+          delaySplitter.connect(delayDirectGain, 0);
+          delayDirectGain.connect(delayMerger, 0, 0);
+          delaySplitter.connect(delayDirectR, 1);
+          delayDirectR.connect(delayMerger, 0, 1);
+
+          delaySplitter.connect(delayPingDelay, 0);
+          delayPingDelay.connect(delayPingGain);
+          delayPingGain.connect(delayMerger, 0, 1);
+
+          delayMerger.connect(delayWetGain);
           delayWetGain.connect(outBus);
         } catch (err) {
           console.warn('No se pudo inicializar DelayNode:', err);
@@ -599,9 +759,17 @@
         }
       }
 
-      applyAudioParam(delayNode.delayTime, Math.max(0.08, Math.min(0.65, current.delayTimeMs / 1000)), ctx, immediate);
+      const timeSec = Math.max(0.08, Math.min(0.65, current.delayTimeMs / 1000));
+      const ppNorm = Math.max(0, Math.min(1, (Number(current.delayPingPong) || 0) / 100));
+
+      applyAudioParam(delayNode.delayTime, timeSec, ctx, immediate);
+      applyAudioParam(delayHp.frequency, Math.max(60, Math.min(600, Number(current.delayHighpassHz) || 220)), ctx, immediate);
       applyAudioParam(delayLp.frequency, Math.max(1500, Math.min(9000, current.delayFilterHz)), ctx, immediate);
       applyAudioParam(delayFeedback.gain, Math.max(0, Math.min(0.75, current.delayFeedback / 100)), ctx, immediate);
+      applyAudioParam(delayPingDelay.delayTime, timeSec * 0.5, ctx, immediate);
+      applyAudioParam(delayDirectGain.gain, 1 - ppNorm * 0.35, ctx, immediate);
+      applyAudioParam(delayDirectR.gain, 1 - ppNorm * 0.85, ctx, immediate);
+      applyAudioParam(delayPingGain.gain, ppNorm * 0.85, ctx, immediate);
       applyAudioParam(delayWetGain.gain, norm * 0.55, ctx, immediate);
     }
 
@@ -632,9 +800,11 @@
       disposed = true;
       releaseConvolver();
       releaseDelay();
+      releaseBassDrive();
       releaseOverdrive();
       safeDisconnectTarget(inputNode, bassFilter);
       safeDisconnect(bassFilter);
+      safeDisconnect(bassDryGain);
       safeDisconnect(bassCompGain);
       safeDisconnect(shaperDryGain);
       safeDisconnect(preFxBus);
@@ -705,13 +875,18 @@
     const subLabels = [
       { id: 'reverbDecayValue', text: Number(state.reverbDecay).toFixed(1) + ' s' },
       { id: 'reverbPreDelayValue', text: Math.round(state.reverbPreDelayMs) + ' ms' },
+      { id: 'reverbHighpassValue', text: Math.round(state.reverbHighpassHz) + ' Hz' },
       { id: 'reverbLowpassValue', text: Math.round(state.reverbLowpassHz) + ' Hz' },
       { id: 'bassFreqValue', text: Math.round(state.bassFreqHz) + ' Hz' },
       { id: 'bassQValue', text: Number(state.bassQ).toFixed(1) },
       { id: 'bassCompValue', text: Math.round(state.bassCompDb) + ' dB' },
+      { id: 'bassDriveValue', text: Math.round(state.bassDrive) + '%' },
       { id: 'delayTimeValue', text: Math.round(state.delayTimeMs) + ' ms' },
       { id: 'delayFeedbackValue', text: Math.round(state.delayFeedback) + '%' },
       { id: 'delayFilterValue', text: Math.round(state.delayFilterHz) + ' Hz' },
+      { id: 'delayHighpassValue', text: Math.round(state.delayHighpassHz) + ' Hz' },
+      { id: 'delayPingPongValue', text: Math.round(state.delayPingPong) + '%' },
+      { id: 'overdriveHighpassValue', text: Math.round(state.overdriveHighpassHz) + ' Hz' },
       { id: 'overdriveToneValue', text: Math.round(state.overdriveToneHz) + ' Hz' },
       { id: 'overdriveCompValue', text: Math.round(state.overdriveCompDb) + ' dB' }
     ];
@@ -720,6 +895,10 @@
       if (el) {
         el.textContent = subLabels[i].text;
       }
+    }
+    const odModeEl = document.getElementById('overdriveModeSelect');
+    if (odModeEl) {
+      odModeEl.value = state.overdriveMode || 'tape';
     }
 
     if (rateValueEl) {
@@ -792,7 +971,32 @@
     }
   }
 
-  /* Carga un archivo de audio en Pestaña 1, prellena "nightcore - ..." y resetea estado */
+  /* Sincroniza los subcontroles FX añadidos y el selector de carácter con el estado */
+  function syncExtraFxSubControls() {
+    const state = window.NC.state;
+    const ui = window.NC.ui;
+    const extraSubSync = [
+      { id: 'bassDriveSlider', val: state.bassDrive },
+      { id: 'delayHighpassSlider', val: state.delayHighpassHz },
+      { id: 'delayPingPongSlider', val: state.delayPingPong },
+      { id: 'overdriveHighpassSlider', val: state.overdriveHighpassHz }
+    ];
+    for (let i = 0; i < extraSubSync.length; i += 1) {
+      const el = document.getElementById(extraSubSync[i].id);
+      if (el) {
+        el.value = String(extraSubSync[i].val);
+        if (typeof ui.syncSliderFill === 'function') {
+          ui.syncSliderFill(el);
+        }
+      }
+    }
+    const odModeSyncEl = document.getElementById('overdriveModeSelect');
+    if (odModeSyncEl) {
+      odModeSyncEl.value = state.overdriveMode || 'tape';
+    }
+  }
+
+  /* Carga un archivo de audio en el motor activo, prellena el nombre de salida y resetea estado */
   async function loadAudioFile(file) {
     const state = window.NC.state;
     const ui = window.NC.ui;
@@ -812,6 +1016,8 @@
       if (fileNameEl) {
         fileNameEl.textContent = file.name;
       }
+
+      syncExtraFxSubControls();
 
       const wavInput = document.getElementById('wavFileNameInput');
       if (wavInput) {
@@ -836,10 +1042,12 @@
     }
   }
 
-  /* Restaura el nombre sugerido "nightcore - [canción]" en el campo de salida WAV */
+  /* Restaura el nombre sugerido del motor activo en el campo de salida WAV */
   function restoreSuggestedWavName() {
     const state = window.NC.state;
     const ui = window.NC.ui;
+    syncExtraFxSubControls();
+
     const wavInput = document.getElementById('wavFileNameInput');
     state.wavNameEdited = false;
     if (wavInput) {
@@ -989,17 +1197,20 @@
         reverbMix: nextMix,
         reverbDecay: fxDef.reverbDecay || state.reverbDecay,
         reverbPreDelayMs: typeof fxDef.reverbPreDelayMs === 'number' ? fxDef.reverbPreDelayMs : state.reverbPreDelayMs,
+        reverbHighpassHz: typeof fxDef.reverbHighpassHz === 'number' ? fxDef.reverbHighpassHz : state.reverbHighpassHz,
         reverbLowpassHz: fxDef.reverbLowpassHz || state.reverbLowpassHz
       };
       state.reverbEnabled = fxPatch.reverbEnabled;
       state.reverbMix = fxPatch.reverbMix;
       state.reverbDecay = fxPatch.reverbDecay;
       state.reverbPreDelayMs = fxPatch.reverbPreDelayMs;
+      state.reverbHighpassHz = fxPatch.reverbHighpassHz;
       state.reverbLowpassHz = fxPatch.reverbLowpassHz;
 
       const subMap = {
         reverbDecaySlider: fxPatch.reverbDecay,
         reverbPreDelaySlider: fxPatch.reverbPreDelayMs,
+        reverbHighpassSlider: fxPatch.reverbHighpassHz,
         reverbLowpassSlider: fxPatch.reverbLowpassHz
       };
       const subIds = Object.keys(subMap);
@@ -1008,7 +1219,7 @@
         if (el) {
           el.value = String(subMap[subIds[i]]);
           if (typeof ui.syncSliderFill === 'function') {
-            ui.syncSliderFill(el, 'steps');
+            ui.syncSliderFill(el);
           }
         }
       }
@@ -1017,6 +1228,8 @@
       }
       syncActiveChainPatch(fxPatch);
     }
+
+    syncExtraFxSubControls();
 
     const wavInput = document.getElementById('wavFileNameInput');
     if (wavInput && !state.wavNameEdited) {
@@ -1128,19 +1341,30 @@
     syncActiveChainPatch(patch);
   }
 
-  /* Actualiza un subcontrol DSP numérico dentro de los rangos seguros */
+  /* Actualiza un subcontrol DSP numérico o modo de carácter dentro de los rangos seguros */
   function setEffectParam(paramKey, rawValue) {
     const state = window.NC.state;
+    if (paramKey === 'overdriveMode') {
+      const validMode = rawValue === 'tube' || rawValue === 'crunch' ? rawValue : 'tape';
+      state.overdriveMode = validMode;
+      syncActiveChainPatch({ overdriveMode: validMode });
+      return;
+    }
     const limits = {
       reverbDecay: [0.8, 4.5],
       reverbPreDelayMs: [0, 80],
-      reverbLowpassHz: [2500, 12000],
+      reverbHighpassHz: [40, 450],
+      reverbLowpassHz: [1500, 16000],
       bassFreqHz: [50, 180],
       bassQ: [0.4, 1.4],
       bassCompDb: [-6, 0],
+      bassDrive: [0, 100],
       delayTimeMs: [80, 650],
       delayFeedback: [0, 75],
       delayFilterHz: [1500, 9000],
+      delayHighpassHz: [60, 600],
+      delayPingPong: [0, 100],
+      overdriveHighpassHz: [60, 400],
       overdriveToneHz: [2000, 10000],
       overdriveCompDb: [-8, 0]
     };
@@ -1183,23 +1407,23 @@
     const presets = {
       'fx-reverb': {
         ctrl: 'reverbController',
-        defaults: { reverbEnabled: false, reverbMix: 0, reverbDecay: 2.4, reverbPreDelayMs: 15, reverbLowpassHz: 7000 },
-        sliders: { reverbDecaySlider: 2.4, reverbPreDelaySlider: 15, reverbLowpassSlider: 7000 }
+        defaults: { reverbEnabled: false, reverbMix: 0, reverbDecay: 2.4, reverbPreDelayMs: 15, reverbHighpassHz: 200, reverbLowpassHz: 7000 },
+        sliders: { reverbDecaySlider: 2.4, reverbPreDelaySlider: 15, reverbHighpassSlider: 200, reverbLowpassSlider: 7000 }
       },
       'fx-bass': {
         ctrl: 'bassBoostController',
-        defaults: { bassEnabled: false, bassBoost: 0, bassFreqHz: 100, bassQ: 0.7, bassCompDb: -2 },
-        sliders: { bassFreqSlider: 100, bassQSlider: 0.7, bassCompSlider: -2 }
+        defaults: { bassEnabled: false, bassBoost: 0, bassFreqHz: 100, bassQ: 0.7, bassCompDb: -2, bassDrive: 20 },
+        sliders: { bassFreqSlider: 100, bassQSlider: 0.7, bassCompSlider: -2, bassDriveSlider: 20 }
       },
       'fx-delay': {
         ctrl: 'delayController',
-        defaults: { delayEnabled: false, delayMix: 0, delayTimeMs: 280, delayFeedback: 35, delayFilterHz: 4500 },
-        sliders: { delayTimeSlider: 280, delayFeedbackSlider: 35, delayFilterSlider: 4500 }
+        defaults: { delayEnabled: false, delayMix: 0, delayTimeMs: 280, delayFeedback: 35, delayFilterHz: 4500, delayHighpassHz: 220, delayPingPong: 35 },
+        sliders: { delayTimeSlider: 280, delayFeedbackSlider: 35, delayFilterSlider: 4500, delayHighpassSlider: 220, delayPingPongSlider: 35 }
       },
       'fx-overdrive': {
         ctrl: 'overdriveController',
-        defaults: { overdriveEnabled: false, overdriveMix: 0, overdriveToneHz: 5500, overdriveCompDb: -2 },
-        sliders: { overdriveToneSlider: 5500, overdriveCompSlider: -2 }
+        defaults: { overdriveEnabled: false, overdriveMix: 0, overdriveMode: 'tape', overdriveHighpassHz: 160, overdriveToneHz: 5500, overdriveCompDb: -2 },
+        sliders: { overdriveHighpassSlider: 160, overdriveToneSlider: 5500, overdriveCompSlider: -2 }
       }
     };
 
@@ -1217,7 +1441,7 @@
       if (el) {
         el.value = String(preset.sliders[sliderIds[i]]);
         if (typeof ui.syncSliderFill === 'function') {
-          ui.syncSliderFill(el, 'steps');
+          ui.syncSliderFill(el);
         }
       }
     }
@@ -1256,21 +1480,28 @@
     }
   }
 
-  /* Exporta el AudioBuffer procesado (velocidad y reverb opcional) a .WAV PCM 16-bit */
+  /* Exporta el AudioBuffer procesado del motor activo a .WAV PCM 16-bit */
   async function exportWav() {
     const state = window.NC.state;
     const ui = window.NC.ui;
+    const snap = getActiveEngineSnapshot();
+    const sourceBuffer = snap.buffer || state.audioBuffer;
 
-    if (!state.audioBuffer) {
+    if (!sourceBuffer) {
       ui.setStatus('Primero sube una canción para poder guardarla en .WAV, bro :P', true);
       return;
     }
 
+    const rate = snap.isOpen ? snap.rate : state.playbackRate;
+    const engineTitle = (snap.title || (state.audioMode === 'slowed_reverb' ? 'Slowed + Reverb' : 'Nightcore')).replace(/\.exe$/i, '');
+    const outputPrefix = snap.outputPrefix || (state.audioMode === 'slowed_reverb' ? 'slowed + reverb - ' : 'nightcore - ');
+    const fxState = snap.fxParams ? Object.assign({}, state, snap.fxParams) : state;
+
     let cancelled = false;
     ui.openModal(
-      'Guardando tu Nightcore (.WAV)',
+      'Guardando tu ' + engineTitle + ' (.WAV)',
       'Paso 1/3: Preparando tu canción...',
-      'Alistando todo a velocidad ' + state.playbackRate.toFixed(2) + 'x :D',
+      'Alistando todo a velocidad ' + rate.toFixed(2) + 'x :D',
       function () {
         cancelled = true;
         ui.failModal('Guardado cancelado', 'Paraste la descarga a tiempo, bro. Todo limpio y sin dramas ;)');
@@ -1282,12 +1513,10 @@
     let offlineSource = null;
 
     try {
-      const sourceBuffer = state.audioBuffer;
-      const rate = state.playbackRate;
       const channels = Math.min(2, Math.max(1, sourceBuffer.numberOfChannels));
       const sampleRate = sourceBuffer.sampleRate;
-      const useEffects = hasAnyAudioEffect(state);
-      const tailSeconds = useEffects ? computeExportTailSeconds(state) : 0;
+      const useEffects = hasAnyAudioEffect(fxState);
+      const tailSeconds = useEffects ? computeExportTailSeconds(fxState) : 0;
       const tailFrames = tailSeconds > 0 ? Math.ceil(sampleRate * tailSeconds) : 0;
       const outFrames = Math.max(1, Math.ceil(sourceBuffer.length / rate) + tailFrames);
       const totalByteLength = 44 + outFrames * channels * 2;
@@ -1307,7 +1536,7 @@
       offlineSource.playbackRate.value = rate;
 
       if (useEffects) {
-        offlineEffects = connectAudioEffects(offlineCtx, offlineSource, state);
+        offlineEffects = connectAudioEffects(offlineCtx, offlineSource, fxState);
         offlineEffects.outputNode.connect(offlineCtx.destination);
       } else {
         offlineSource.connect(offlineCtx.destination);
@@ -1315,9 +1544,8 @@
 
       offlineSource.start(0);
 
-      const modeLabel = state.audioMode === 'slowed_reverb' ? 'Slowed + Reverb' : 'Nightcore';
       ui.updateModal(
-        'Paso 2/3: Aplicando el toque ' + modeLabel + '...',
+        'Paso 2/3: Aplicando el toque ' + engineTitle + '...',
         25,
         'Procesando tu temazo a ' + rate.toFixed(2) + 'x' + (useEffects ? ' con tus efectos de audio' : '') + ' :3'
       );
@@ -1388,7 +1616,7 @@
 
       const wavBlob = new Blob([wavBuffer], { type: 'audio/wav' });
       const rawName = document.getElementById('wavFileNameInput') ? document.getElementById('wavFileNameInput').value : '';
-      const cleanName = ui.sanitizeFileName(rawName, 'nightcore - mi cancion') + '.wav';
+      const cleanName = ui.sanitizeFileName(rawName, outputPrefix + 'mi cancion') + '.wav';
       const downloadUrl = URL.createObjectURL(wavBlob);
 
       window.NC.resources.registerTempObjectUrl(downloadUrl, 15000);

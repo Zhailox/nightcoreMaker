@@ -28,10 +28,9 @@
   let cachedVignetteGrad = null;
   let cachedVignetteW = 0;
   let cachedVignetteH = 0;
-  let cachedGlowGrad = null;
-  let cachedGlowW = 0;
-  let cachedGlowH = 0;
+  let cachedVignetteStrength = -1;
   let cachedScanlinePattern = null;
+  let lastHardwareHintMessage = '';
 
   let previewRafId = null;
   let previewSource = null;
@@ -67,7 +66,40 @@
       canvas.height = spec.height;
     }
 
+    updateImageQualityHint();
     drawFrame(previewAnalyser || activeRecordAnalyser || null);
+  }
+
+  /* Actualiza hardwareHint comparando la calidad elegida con la resolución de la imagen */
+  function updateImageQualityHint() {
+    const state = window.NC.state;
+    const hintEl = document.getElementById('hardwareHint');
+    if (!hintEl) {
+      return;
+    }
+    const baseMsg = lastHardwareHintMessage || hintEl.textContent || '';
+    const img = state.selectedImage;
+    const spec = QUALITY_MAP[state.videoQuality] || QUALITY_MAP['720p'];
+    if (!img) {
+      if (lastHardwareHintMessage) {
+        hintEl.textContent = lastHardwareHintMessage;
+      }
+      return;
+    }
+    const imgW = Number(img.naturalWidth || img.width) || 0;
+    const imgH = Number(img.naturalHeight || img.height) || 0;
+    if (imgW <= 0 || imgH <= 0) {
+      return;
+    }
+    let imgNote = '';
+    if (imgW < spec.width || imgH < spec.height) {
+      imgNote = ' | Ojo: tu imagen (' + imgW + 'x' + imgH + ') es menor a ' + state.videoQuality + ' (' + spec.width + 'x' + spec.height + ').';
+    } else if (imgW >= 1920 && imgH >= 1080 && state.videoQuality !== '1080p') {
+      imgNote = ' | Tip: tu imagen (' + imgW + 'x' + imgH + ') da de sobra para 1080p si quieres más nitidez.';
+    } else {
+      imgNote = ' | Imagen (' + imgW + 'x' + imgH + ') ideal para ' + state.videoQuality + ' :D';
+    }
+    hintEl.textContent = baseMsg + imgNote;
   }
 
   /* Detecta memoria y núcleos del equipo para recomendar 480p, 720p o 1080p */
@@ -116,12 +148,9 @@
       message = 'Tu PC se ve bastante bien bro :D Te dejamos 720p para que grabe fluido y con buena calidad.';
     }
 
+    lastHardwareHintMessage = message;
     applyQualitySelection(recommended, true);
-
-    const hintEl = document.getElementById('hardwareHint');
-    if (hintEl) {
-      hintEl.textContent = message;
-    }
+    updateImageQualityHint();
 
     return {
       recommended: recommended,
@@ -322,7 +351,7 @@
     drawFrame(previewAnalyser || activeRecordAnalyser || null);
   }
 
-  /* Decodifica un audio personalizado subido directamente en la Pestaña 2 */
+  /* Decodifica un audio personalizado subido directamente en Video.exe */
   async function loadCustomVideoAudio(file) {
     const state = window.NC.state;
     const ui = window.NC.ui;
@@ -387,6 +416,7 @@
 
     if (!img || (state.videoBrightness === 100 && state.videoContrast === 100)) {
       processedBgCanvas = null;
+      updateImageQualityHint();
       return;
     }
 
@@ -416,6 +446,7 @@
       offCtx.filter = 'brightness(' + state.videoBrightness + '%) contrast(' + state.videoContrast + '%)';
       offCtx.drawImage(img, 0, 0, targetW, targetH);
       offCtx.filter = 'none';
+      updateImageQualityHint();
     } catch (err) {
       console.warn('No se pudo preprocesar brillo/contraste:', err);
       processedBgCanvas = null;
@@ -438,8 +469,14 @@
       }
       return;
     }
+    if (settingName === 'titlePos') {
+      const allowedPos = ['top-left', 'top-center', 'top-right', 'center', 'bottom-left', 'bottom-center', 'bottom-right', 'hidden'];
+      state.videoTitlePos = allowedPos.indexOf(rawVal) !== -1 ? rawVal : 'top-left';
+      drawFrame(previewAnalyser || activeRecordAnalyser || null);
+      return;
+    }
     if (settingName === 'vizStyle') {
-      const allowedStyles = ['bars', 'wave', 'both', 'none'];
+      const allowedStyles = ['bars', 'wave', 'both', 'mirror', 'sides', 'radial', 'none'];
       state.videoVizStyle = allowedStyles.indexOf(rawVal) !== -1 ? rawVal : 'bars';
       drawFrame(previewAnalyser || activeRecordAnalyser || null);
       return;
@@ -451,11 +488,6 @@
     }
     if (settingName === 'scanlines') {
       state.videoRetroScanlines = Boolean(rawVal);
-      drawFrame(previewAnalyser || activeRecordAnalyser || null);
-      return;
-    }
-    if (settingName === 'retroGlow') {
-      state.videoRetroGlow = Boolean(rawVal);
       drawFrame(previewAnalyser || activeRecordAnalyser || null);
       return;
     }
@@ -491,10 +523,10 @@
     state.videoBarCount = 32;
     state.videoTitleFont = 'trebuchet';
     state.videoTitleColor = '#ffffff';
+    state.videoTitlePos = 'top-left';
     state.videoVizStyle = 'bars';
     state.videoBeatPulse = true;
     state.videoRetroScanlines = false;
-    state.videoRetroGlow = false;
     state.videoFxIntensity = 100;
     state.videoBrightness = 100;
     state.videoContrast = 100;
@@ -525,6 +557,10 @@
     if (colorInput) {
       colorInput.value = '#ffffff';
     }
+    const titlePosSelect = document.getElementById('titlePosSelect');
+    if (titlePosSelect) {
+      titlePosSelect.value = 'top-left';
+    }
     const vizSelect = document.getElementById('vizStyleSelect');
     if (vizSelect) {
       vizSelect.value = 'bars';
@@ -536,10 +572,6 @@
     const scanCheck = document.getElementById('fxScanlinesCheck');
     if (scanCheck) {
       scanCheck.checked = false;
-    }
-    const glowCheck = document.getElementById('fxRetroGlowCheck');
-    if (glowCheck) {
-      glowCheck.checked = false;
     }
     const formatSelect = document.getElementById('videoFormatSelect');
     if (formatSelect) {
@@ -749,30 +781,6 @@ async function initSupportedVideoFormats() {
     return lum < 0.28 ? '#f3eaff' : '#140924';
   }
 
-  /* Dibuja un destello retro suave al ritmo reutilizando un gradiente cacheado */
-  function drawRetroGlow(ctx, canvas, bassEnergy, fxFactor) {
-    if (!window.NC.state.videoRetroGlow || fxFactor <= 0) {
-      return;
-    }
-    if (!cachedGlowGrad || cachedGlowW !== canvas.width || cachedGlowH !== canvas.height) {
-      const cx = canvas.width / 2;
-      const cy = canvas.height / 2;
-      const outerR = Math.hypot(cx, cy);
-      const grad = ctx.createRadialGradient(cx, cy, outerR * 0.15, cx, cy, outerR);
-      grad.addColorStop(0, 'rgba(46, 242, 184, 0.20)');
-      grad.addColorStop(0.55, 'rgba(140, 43, 255, 0.26)');
-      grad.addColorStop(1, 'rgba(255, 59, 127, 0.36)');
-      cachedGlowGrad = grad;
-      cachedGlowW = canvas.width;
-      cachedGlowH = canvas.height;
-    }
-    ctx.save();
-    ctx.globalAlpha = Math.min(0.65, (0.10 + bassEnergy * 0.45) * fxFactor);
-    ctx.fillStyle = cachedGlowGrad;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.restore();
-  }
-
   /* Aplica rayitas de tele retro con un patrón diminuto cacheado en una sola pasada */
   function drawScanlinesOverlay(ctx, canvas, fxFactor) {
     if (!window.NC.state.videoRetroScanlines || fxFactor <= 0) {
@@ -807,7 +815,7 @@ async function initSupportedVideoFormats() {
     return ((freqBins[idx0] * (1 - frac)) + (freqBins[idx1] * frac)) / 255;
   }
 
-  /* Dibuja barras, onda continua o ambos directamente sobre el fondo limpio sin cajas oscuras */
+  /* Dibuja barras, onda, espejo, laterales o radial sobre el fondo limpio sin shadowBlur */
   function drawVisualizer(ctx, canvas, fxFactor) {
     const state = window.NC.state;
     const style = state.videoVizStyle || 'bars';
@@ -841,6 +849,63 @@ async function initSupportedVideoFormats() {
       }
     }
 
+    if (style === 'mirror') {
+      const centerY = canvas.height * 0.53;
+      ctx.globalAlpha = 0.90;
+      for (let i = 0; i < barCount; i += 1) {
+        const val = sampleBarEnergy(i, barCount);
+        const halfH = Math.max(3, Math.min(canvas.height * 0.22, val * maxBarH * 0.9));
+        const x = marginX + i * slotW + (slotW - barW) * 0.5;
+        const y = centerY - halfH;
+        ctx.fillStyle = outlineColor;
+        ctx.fillRect(x + shadowShift, y + shadowShift, barW, halfH * 2);
+        ctx.fillStyle = mainColor;
+        ctx.fillRect(x, y, barW, halfH * 2);
+      }
+    }
+
+    if (style === 'sides') {
+      const marginY = canvas.height * 0.14;
+      const usableH = canvas.height * 0.76;
+      const slotH = usableH / barCount;
+      const sideBarH = Math.max(2, slotH * 0.65);
+      const maxSideW = canvas.width * 0.16 * fxFactor;
+      ctx.globalAlpha = 0.90;
+      for (let i = 0; i < barCount; i += 1) {
+        const val = sampleBarEnergy(i, barCount);
+        const len = Math.max(4, Math.min(canvas.width * 0.26, val * maxSideW));
+        const y = marginY + i * slotH + (slotH - sideBarH) * 0.5;
+        ctx.fillStyle = outlineColor;
+        ctx.fillRect(shadowShift, y + shadowShift, len, sideBarH);
+        ctx.fillRect(canvas.width - len + shadowShift, y + shadowShift, len, sideBarH);
+        ctx.fillStyle = mainColor;
+        ctx.fillRect(0, y, len, sideBarH);
+        ctx.fillRect(canvas.width - len, y, len, sideBarH);
+      }
+    }
+
+    if (style === 'radial') {
+      const cx = canvas.width * 0.5;
+      const cy = canvas.height * 0.52;
+      const baseR = Math.min(canvas.width, canvas.height) * 0.16;
+      const maxRadialLen = baseR * 1.15 * fxFactor;
+      const radialW = Math.max(3, (2 * Math.PI * baseR / barCount) * 0.58);
+      ctx.globalAlpha = 0.92;
+      for (let i = 0; i < barCount; i += 1) {
+        const val = sampleBarEnergy(i, barCount);
+        const len = Math.max(4, Math.min(baseR * 1.35, val * maxRadialLen));
+        const angle = (i / barCount) * Math.PI * 2 - Math.PI / 2;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+        ctx.fillStyle = outlineColor;
+        ctx.fillRect(baseR + shadowShift, -radialW * 0.5 + shadowShift, len, radialW);
+        ctx.fillStyle = mainColor;
+        ctx.fillRect(baseR, -radialW * 0.5, len, radialW);
+        ctx.restore();
+      }
+    }
+
     if (style === 'wave' || style === 'both') {
       ctx.globalAlpha = 0.96;
       ctx.beginPath();
@@ -867,9 +932,14 @@ async function initSupportedVideoFormats() {
     ctx.restore();
   }
 
-  /* Dibuja el título grande con contorno y sombra limpia sin rectángulo oscuro detrás */
+  /* Dibuja el título en la posición elegida con contorno y sombra limpia */
   function drawVideoTitle(ctx, canvas) {
     const state = window.NC.state;
+    const pos = state.videoTitlePos || 'top-left';
+    if (pos === 'hidden') {
+      return;
+    }
+
     const nameInput = document.getElementById('videoFileNameInput');
     const customTitle = nameInput && typeof nameInput.value === 'string' ? nameInput.value.trim() : '';
     const track = resolveVideoAudioTrack();
@@ -879,15 +949,32 @@ async function initSupportedVideoFormats() {
     const fontStack = getTitleFontStack(state.videoTitleFont);
     const titleColor = state.videoTitleColor || '#ffffff';
     const outlineColor = resolveContrastOutlineColor(titleColor);
-    const x = Math.round(canvas.width * 0.05);
-    const y = Math.round(canvas.height * 0.095);
     const maxW = Math.round(canvas.width * 0.90);
     const shadowOffset = Math.max(2, Math.round(fontSize * 0.07));
 
+    let x = Math.round(canvas.width * 0.05);
+    let textAlign = 'left';
+    if (pos === 'top-center' || pos === 'center' || pos === 'bottom-center') {
+      x = Math.round(canvas.width * 0.50);
+      textAlign = 'center';
+    } else if (pos === 'top-right' || pos === 'bottom-right') {
+      x = Math.round(canvas.width * 0.95);
+      textAlign = 'right';
+    }
+
+    let y = Math.round(canvas.height * 0.095);
+    let textBaseline = 'alphabetic';
+    if (pos === 'center') {
+      y = Math.round(canvas.height * 0.50);
+      textBaseline = 'middle';
+    } else if (pos.indexOf('bottom-') === 0) {
+      y = Math.round(canvas.height * 0.92);
+    }
+
     ctx.save();
     ctx.font = 'bold ' + fontSize + 'px ' + fontStack;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = textAlign;
+    ctx.textBaseline = textBaseline;
     ctx.lineJoin = 'round';
     ctx.miterLimit = 2;
 
@@ -958,7 +1045,6 @@ async function initSupportedVideoFormats() {
       ctx.fillText('Elige un fondo de Wallhaven arriba o sube una imagen de tu PC :D', canvas.width / 2, canvas.height / 2);
     }
 
-    drawRetroGlow(ctx, canvas, bassEnergy, fxFactor);
     drawVignette(ctx, canvas, state.videoVignette);
     drawScanlinesOverlay(ctx, canvas, fxFactor);
     drawVisualizer(ctx, canvas, fxFactor);
@@ -1184,7 +1270,7 @@ async function initSupportedVideoFormats() {
 
     const track = resolveVideoAudioTrack();
     if (!track.buffer) {
-      ui.setStatus('Primero sube una canción en la Pestaña 1 o en la Pestaña 2 para armar tu video, bro :P', true);
+      ui.setStatus('Primero sube una canción en el motor de audio activo o en Video.exe para armar tu video, bro :P', true);
       return;
     }
 
@@ -1422,6 +1508,7 @@ async function initSupportedVideoFormats() {
   window.NC.video = {
     applyQualitySelection: applyQualitySelection,
     detectHardwareQuality: detectHardwareQuality,
+    updateImageQualityHint: updateImageQualityHint,
     loadCustomVideoAudio: loadCustomVideoAudio,
     refreshAudioSummary: refreshAudioSummary,
     syncEngineReferenceUi: syncEngineReferenceUi,

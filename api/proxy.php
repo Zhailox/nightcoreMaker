@@ -169,7 +169,7 @@ function handleSearch(): void
 {
     enforceAtomicThrottle(1, 30, 5);
 
-    $allowedKeys = ['q', 'categories', 'purity', 'sorting', 'seed', 'page'];
+    $allowedKeys = ['q', 'categories', 'purity', 'sorting', 'ratios', 'seed', 'page'];
     $params = [];
 
     foreach ($allowedKeys as $key) {
@@ -192,6 +192,9 @@ function handleSearch(): void
         && !in_array($params['sorting'], ['date_added', 'relevance', 'random', 'views', 'favorites', 'toplist'], true)
     ) {
         unset($params['sorting']);
+    }
+    if (isset($params['ratios']) && !preg_match('/^[0-9]+x[0-9]+$/', $params['ratios'])) {
+        unset($params['ratios']);
     }
     if (isset($params['seed']) && !preg_match('/^[a-zA-Z0-9]{6}$/', $params['seed'])) {
         unset($params['seed']);

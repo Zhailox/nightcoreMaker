@@ -112,6 +112,9 @@
     params.set('categories', state.whCategories);
     params.set('purity', state.whPurity);
     params.set('sorting', state.whSorting);
+    if (state.whAspectRatio) {
+      params.set('ratios', state.whAspectRatio);
+    }
     if (state.whSorting === 'random' && state.whSeed !== '') {
       params.set('seed', state.whSeed);
     }
@@ -269,6 +272,9 @@
       const startIdx = (targetPage - 1) * UI_PER_PAGE;
       const firstApiPage = Math.floor(startIdx / API_PER_PAGE) + 1;
       const firstPayload = await fetchApiPage(firstApiPage, signal);
+      if (signal.aborted) {
+        return;
+      }
 
       const totalItems = Number(firstPayload.meta && firstPayload.meta.total) || firstPayload.data.length;
       state.whTotalItems = totalItems;
@@ -295,6 +301,9 @@
       let endPayload = startPayload;
       if (apiPageEnd !== apiPageStart) {
         endPayload = await fetchApiPage(apiPageEnd, signal);
+      }
+      if (signal.aborted) {
+        return;
       }
 
       const collected = [];
@@ -324,11 +333,13 @@
     const state = window.NC.state;
     const queryInput = document.getElementById('whQueryInput');
     const sortSelect = document.getElementById('whSortSelect');
+    const ratioCheck = document.getElementById('whRatio16x9Check');
 
     state.whQuery = queryInput ? queryInput.value : 'retro';
     state.whCategories = buildCategoryMask();
     state.whPurity = '100';
     state.whSorting = sortSelect ? sortSelect.value : 'relevance';
+    state.whAspectRatio = ratioCheck && ratioCheck.checked ? '16x9' : '';
     state.whSeed = '';
     state.whApiCache.clear();
     loadGalleryPage(1);
@@ -337,10 +348,12 @@
   /* Lanza la búsqueda aleatoria SHINE!!!! usando las categorías activas y pureza SFW */
   function surpriseShine() {
     const state = window.NC.state;
+    const ratioCheck = document.getElementById('whRatio16x9Check');
     state.whQuery = '';
     state.whCategories = buildCategoryMask();
     state.whPurity = '100';
     state.whSorting = 'random';
+    state.whAspectRatio = ratioCheck && ratioCheck.checked ? '16x9' : '';
     state.whSeed = createRandomSeed();
     state.whApiCache.clear();
     window.NC.ui.setStatus('SHINE!!!! Trayendo fondos sorpresa anime/retro...', false);
@@ -418,10 +431,26 @@
     }
   }
 
-  /* Descarga una imagen de Wallhaven mediante api/proxy.php y devuelve img limpio o error */
+  /* Descarga una imagen de Wallhaven mediante api/proxy.php con timeout de 15 s */
   async function fetchImageViaProxy(targetUrl, state) {
     const proxiedUrl = 'api/proxy.php?action=image&url=' + encodeURIComponent(targetUrl);
-    const res = await fetch(proxiedUrl);
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timerId = controller ? window.setTimeout(function () {
+      controller.abort();
+    }, 15000) : 0;
+    let res;
+    try {
+      res = await fetch(proxiedUrl, controller ? { signal: controller.signal } : undefined);
+    } catch (fetchErr) {
+      if (fetchErr && fetchErr.name === 'AbortError') {
+        return { img: null, error: 'El proxy tardó demasiado en bajar el fondo x_x Prueba con otro o sube una imagen de tu PC.' };
+      }
+      throw fetchErr;
+    } finally {
+      if (timerId) {
+        window.clearTimeout(timerId);
+      }
+    }
     if (!res.ok) {
       let errText = '';
       try {

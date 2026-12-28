@@ -1029,25 +1029,6 @@ dialog.w2k-modal::backdrop {
     #0a0a0a;
 }
 
-/* Marcas discretas VLC en escala de grises para modo Pasos dentro de Slowed + Reverb */
-.w2k-window.is-theme-mono input[type="range"][data-slider-mode="steps"]::-webkit-slider-runnable-track {
-  background:
-    repeating-linear-gradient(
-      90deg,
-      transparent 0,
-      transparent 18px,
-      rgba(255, 255, 255, 0.25) 18px,
-      rgba(255, 255, 255, 0.25) 20px
-    ),
-    linear-gradient(90deg, #e0e0e0 0%, #7a7a7a 100%) 0 0 / var(--vlc-fill, 0%) 100% no-repeat,
-    #0a0a0a;
-}
-
-/* Borde gris claro en modo Precisión para sliders dentro de Slowed + Reverb */
-.w2k-window.is-theme-mono input[type="range"][data-slider-mode="precision"]::-webkit-slider-runnable-track {
-  box-shadow: 0 0 0 1px #cfcfcf;
-}
-
 /* Deslizador metálico en escala de grises dentro de Slowed + Reverb */
 .w2k-window.is-theme-mono input[type="range"]::-webkit-slider-thumb {
   background: linear-gradient(
